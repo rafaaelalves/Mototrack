@@ -1,6 +1,6 @@
 # Roadmap de evolução do Mototrack
 
-**Estado:** proposta registrada em 15/11/2026 e execução iniciada na branch `chore/phase0-data-foundation`. O plano não significa que as funcionalidades estejam prontas.
+**Estado:** proposta registrada em 15/11/2026; atualização de continuidade em 14/12/2026. O plano não significa que as funcionalidades estejam prontas. Consulte [estado atual](CURRENT_STATE.md), [visão do produto](PRODUCT_VISION.md) e [critérios de lançamento](RELEASE_CRITERIA.md).
 
 ## Fonte de verdade
 - Branch de integração: `develop`. `master` não contém os PRs #5 e #6, já incorporados em `develop`.
@@ -17,6 +17,13 @@
 - [ ] Introduzir testes automatizados de domínio, persistência e projeção.
 - [ ] Corrigir métricas e nomenclatura do dashboard quando forem enganosas: quilometragem, lucro, melhor loja/dia, donut de categorias.
 - [ ] Planejar consolidação de `develop` em `master` apenas após QA; **não** fazer merge automaticamente.
+
+## Marco de estabilização — importador Nubank (antes da Fase 1)
+- [x] Implementações propostas nos PRs #11–16: integração Fase 0, CSV da conta, revisão e deduplicação, cancelamento, sugestões de categorias, histórico/reversão e revisão inteligente com schema/backup v4.
+- [x] CI aprovado no HEAD de código em 20/11/2026 (ver CURRENT_STATE).
+- [ ] Consolidar branch cumulativa, reexecutar verificações e corrigir bloqueadores do escopo.
+- [ ] Validar Android com procedimento único, preservar dados e confirmar UX com extratos sintéticos.
+- [ ] Obter aprovação do proprietário para integração e release. Não iniciar Fase 1 antes de concluir este marco; melhorias não essenciais vão ao backlog.
 
 ## Fase 1 — domínio operacional
 - [ ] Entidade `WorkShift`: plataforma, estação, veículo, data, início/fim, distância e status.
@@ -64,3 +71,9 @@ Cada alteração permanece em **Draft**, separada e sem merge na `develop`. A va
 **Importante:** #7, #8, #9 e #10 partem independentemente de `develop` e cada um introduz seu próprio comando de teste e workflow de CI. Ao integrar, reconciliar uma única configuração de testes e conferir compatibilidade com o conjunto. Não misturar branches em massa sem revisão.
 
 **Próximos passos:** verificar compatibilidade combinada; QA de banco/restauração com dados fictícios no Android; conferir o dashboard visualmente; então considerar finalização da Fase 0 e desenho das entidades da Fase 1.
+
+
+## Atualização de continuidade — 14/12/2026
+Os PRs #7–16 permanecem abertos/draft. #11 integra #7–10; #12–16 formam cadeia cumulativa que chega a feat/nubank-smart-review. A documentação de handoff parte dessa cadeia; nenhum código ou status de lançamento foi alterado. O próximo trabalho é [consolidar o candidato técnico](CODEX_HANDOFF.md), não iniciar outro módulo.
+
+Backlog não bloqueador (avaliar em fases futuras): normalizar marcador legado de origem bancária em notes, aliases de comerciantes, conciliação de fatura/cartão/reembolso e contas explícitas, diário detalhado de alterações e acesso desktop/Web. O app financeiro generalista permanece proposta separada.
