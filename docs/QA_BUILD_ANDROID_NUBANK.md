@@ -16,7 +16,7 @@ npx tsc --noEmit
 npm run lint
 ```
 
-Usar Node 22 no candidato. Guardar a saída e tratar falhas relevantes antes de prosseguir.
+Usar Node 22.13 ou posterior na linha 22. O lockfile instala a EAS CLI 28.3.1 como ferramenta de desenvolvimento. Guardar a saída e tratar falhas relevantes antes de prosseguir.
 
 ## 2. Confirmar o isolamento
 

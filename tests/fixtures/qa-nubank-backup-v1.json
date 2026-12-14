@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "exportedAt": 1778100000000,
+  "transactions": [
+    {
+      "id": 17,
+      "dateISO": "2026-05-03",
+      "type": "expense",
+      "amountCents": 2000,
+      "title": "Débito: Posto Exemplo",
+      "createdAt": 1778100000000,
+      "notes": "mototrack:nubank-account:teste-0002",
+      "category": "fuel"
+    }
+  ]
+}

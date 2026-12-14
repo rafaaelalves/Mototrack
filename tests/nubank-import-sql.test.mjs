@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
@@ -10,6 +11,7 @@ import {
   stageNubankRowsCore, listBankImportItemsCore, countPendingCore,
   reviewBankItemCore, undoBankReviewCore, getPendingCategoryGroupCore,
   categorizePendingGroupCore, rememberCategoryGroupCore,
+  getExistingTransactionMatchesCore, listMergedBankRowsCore, listExcludedBankRowsCore,
 } from "../src/db/nubankImportCore.ts";
 
 const uuid = (n) => String(n).padStart(8, "0") + "-1111-4111-8111-111111111111";
@@ -336,4 +338,48 @@ test("backup vazio preserva um banco que contém apenas regras aprendidas", asyn
   const empty = parseBackupFile({ version: 1, exportedAt: 1, transactions: [] });
   await assert.rejects(() => atomic(sqlite, () => replaceTransactions(db, empty)), /backup está vazio/i);
   assert.equal(backupV4(sqlite).bankImportRules.length, 1);
+});
+
+test("comparação e histórico retornam registros além dos limites antigos", async (t) => {
+  const { sqlite, db } = setup(t);
+  await migrateDatabase(db);
+  sqlite.exec(`
+    INSERT INTO bank_import_batches VALUES (40,'nubank-account','2026-11-01','2026-11-01',403,0,50);
+    WITH RECURSIVE ids(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM ids WHERE n<201)
+    INSERT INTO transactions
+    SELECT n,'2026-11-01','expense',3300,'Compra sintética',n,n,NULL,NULL,'food',NULL FROM ids;
+
+    WITH RECURSIVE ids(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM ids WHERE n<403)
+    INSERT INTO bank_import_rows
+      (id,source,sourceId,dateISO,type,amountCents,description,merchantKey,status,transactionId,createdAt,updatedAt)
+    SELECT n,'nubank-account',printf('teste-%04d',n),'2026-11-01','expense',3300,'Compra sintética','DEBIT:TESTE',
+      CASE WHEN n<=201 THEN 'merged' WHEN n<=402 THEN 'ignored' ELSE 'pending' END,
+      CASE WHEN n<=201 THEN n ELSE NULL END,40,50
+    FROM ids;
+  `);
+  const matches = await getExistingTransactionMatchesCore(db, 403);
+  assert.equal(matches.length, 201);
+  assert.equal(matches[25].id, 176);
+  assert.equal(matches[25].linked, 1);
+  const merged = await listMergedBankRowsCore(db, 40);
+  const excluded = await listExcludedBankRowsCore(db, 40);
+  assert.equal(merged[200].id, 1);
+  assert.equal(excluded[200].id, 202);
+});
+
+test("arquivos de QA Android reconstituem o lançamento v1 e deixam quatro linhas na fila", async (t) => {
+  const { sqlite, db } = setup(t);
+  await migrateDatabase(db);
+  const fixture = (name) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8");
+  const oldBackup = parseBackupFile(JSON.parse(fixture("qa-nubank-backup-v1.json")));
+  await atomic(sqlite, () => replaceTransactions(db, oldBackup));
+  const rows = parseNubankAccountCsv(fixture("qa-nubank-conta.csv"));
+  const result = await atomic(sqlite, () => stageNubankRowsCore(db, rows));
+  assert.equal(result.created, 4);
+  assert.equal(result.repeated, 1);
+  assert.equal(await countPendingCore(db), 4);
+  const backup = backupV4(sqlite);
+  assert.equal(backup.bankImportBatches[0].originalCount, 5);
+  assert.equal(backup.bankImportRows.find(row => row.sourceId === "teste-0002").transactionId, 17);
+  assert.deepEqual(backup.transactions, oldBackup.transactions);
 });
