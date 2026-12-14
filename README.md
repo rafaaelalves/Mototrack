@@ -114,3 +114,10 @@ Depois é só abrir no Expo Go (dispositivo físico) ou emulador.
 A proposta de evolução, as prioridades e os critérios de aceite estão em [docs/ROADMAP.md](docs/ROADMAP.md).
 
 A primeira etapa é estabilizar migrações e backup antes de adicionar turnos, veículos e rentabilidade. Consulte [docs/QA_PHASE0.md](docs/QA_PHASE0.md) para os testes exigidos antes de integrar a fase 0 à `develop`. Os documentos descrevem propostas e atividades pendentes; não devem ser confundidos com funcionalidades já lançadas.
+
+
+## Continuidade e versão candidata
+
+Para retomar o projeto com um agente ou desenvolvedor, comece por [AGENTS.md](AGENTS.md), [visão do produto](docs/PRODUCT_VISION.md), [estado atual](docs/CURRENT_STATE.md), [roadmap](docs/ROADMAP.md), [critérios de entrega](docs/RELEASE_CRITERIA.md) e [primeira tarefa de consolidação](docs/CODEX_HANDOFF.md).
+
+A descrição de funcionalidades e o exemplo de schema acima são históricos; os ADRs, migrações e CURRENT_STATE descrevem o trabalho experimental posterior, ainda não lançado. A branch padrão não contém necessariamente o trabalho mais recente. Não use o aplicativo principal para testar migrações ou importações. Node 22 e npm ci reproduzem o ambiente de CI; execute npm run test:unit e npx tsc --noEmit, além de lint e verificações descritas nos critérios. Use somente fixtures sintéticas e a variante Android preview-test autorizada para QA.

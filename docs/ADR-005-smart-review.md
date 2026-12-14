@@ -46,10 +46,13 @@ Exporta linhas com `status='merged'` e `resolutionReason` e todas as estruturas 
 
 ## Limites conhecidos
 - A sugestão de duplicata continua conservadora: data, valor e direção; não há inferência por valores diferentes, data de compensação deslocada ou correspondência semântica dos nomes. Portanto `Prontas` significa **sem conflito detectado**, não prova de que nunca foram lançadas.
-- Mesclar não substitui automaticamente o nome manual por descrição mais detalhada. Os detalhes bancários adicionais ficam no vínculo de origem e podem ser usados pela visualização futura.
+- Mesclar não substitui automaticamente o nome manual por descrição mais detalhada. Os detalhes bancários adicionais ficam no vínculo de origem e aparecem no detalhe da transação via bankProvenance.ts; o marcador legado de notes é ocultado nesse detalhe, não removido do banco.
 - O arquivo CSV é local; nenhuma informação real foi enviada ao repositório, e todos os testes usam dados fictícios.
-- Uma movimentação que já foi marcada como ignorada não recebe ação de desfazer individual nesta versão; o histórico por lote continua registrando seu estado.
+- Atualização posterior do PR #16: o histórico permite reabrir ignoradas e não contabilizadas, devolvendo-as à fila sem criar transações. Também permite desfazer mesclagens. As consultas de histórico ainda têm limites fixos; validar acesso a todos os itens na consolidação.
 - O perfil EAS `preview-test` continua usando ID Android separado do app principal, mas **atualiza a instalação de teste existente**. Exportar backup externo antes de instalar.
+
+## Divergências a verificar na consolidação
+A opção “Só neste extrato” descreve o contrato desejado, mas o núcleo de categorização ainda não restringe a consulta a createdAt. A recuperação por marcador legado em backup v1 também pode gerar linha sem metadados válidos de lote. Ver CURRENT_STATE e RELEASE_CRITERIA para os casos dirigidos. Não interpretar este ADR como prova de que o código cumpre todos os contratos.
 
 ## QA indispensável no Android
 1. Exportar backup v3 da build anterior para Drive; instalar APK desta branch como Mototrack (Teste) e testar migração v3→v4.
