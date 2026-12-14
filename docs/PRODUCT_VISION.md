@@ -19,6 +19,11 @@ Ao importar extratos extensos, o aplicativo deve analisar primeiro, destacar exc
 - Não contabilizar com motivo compreensível (entre contas próprias, fatura já contabilizada, outro movimento sem impacto). Pix para terceiros não é automaticamente transferência própria.
 - Permitir cancelar pendências, consultar histórico e reverter somente lançamentos importados elegíveis; nunca destruir manual por coincidência.
 
+### Intenção de UX que motivou o PR #16
+O usuário não quer confirmar centenas de despesas uma por uma. Classificar em massa deve preparar os itens sem conflito; confirmar a inclusão é uma ação final explícita sobre o conjunto mostrado, com possibilidade de voltar e revisar. Não confundir isso com importar sem consentimento. Os antigos interruptores permanentes “Aplicar às semelhantes” (ação definitiva em lote) e “Lembrar decisão” (regra futura) pareciam redundantes: remover essa carga mental e apresentar apenas opções contextuais úteis, com escopo do extrato e alcance futuro claros.
+Mesclar é conciliar origens, não substituir dados manuais. Preservar título, categoria, observações, valor, data e quilometragem do registro existente; mostrar descrição bancária em área própria e permitir desfazer o vínculo. “Adicionar como novo” é alternativa deliberada; “Não importar” não exclui o original e deve poder ser reaberto.
+O aprendizado também deve ajudar o cadastro manual: ao digitar um nome já utilizado, sugerir título e categoria anteriores, sem gravar automaticamente. A origem da categoria e o tipo de receita devem permanecer claros. O identificador bancário não é uma obrigação do cadastro manual. A existência de regras futuras não elimina a necessidade de verificar possíveis duplicatas.
+
 ## Evolução planejada, após a versão estável
 - Turnos: duração, plataforma, estação, deslocamento, garantia, adicionais, quantidade de entregas, repasses previstos/recebidos.
 - Veículos: próprios/alugados, combustível, manutenção por km/tempo, custos e provisões sem dupla contagem; nenhum perfil pessoal hardcoded.
