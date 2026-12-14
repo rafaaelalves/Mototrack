@@ -1,24 +1,21 @@
-# Primeira tarefa do Codex — consolidar e entregar
+# Próxima tarefa de desenvolvimento · consolidar a Fase 0
 
-Repositório: rafaaelalves/Mototrack. Branch inicial: docs/codex-handoff (base feat/nubank-smart-review). Este arquivo é um brief executável para o primeiro trabalho, a ser revisado/complementado pelo proprietário antes de iniciar.
+**Usar quando a implementação for solicitada.** O planejamento de 14/12/2026 termina na documentação. O objetivo da próxima tarefa é entregar um candidato técnico revisável para validar no Android. A Fase 1 permanece fora desse trabalho.
 
-## Objetivo
-Concluir tecnicamente a Fase 0 e o ciclo atual do importador Nubank, preparando uma versão candidata a lançamento. Não começar um app novo, não reescrever a arquitetura sem justificativa, não expandir para as fases futuras. O problema a evitar é progresso contínuo sem entrega utilizável.
+## Ponto de partida
 
-## Execução
-1. Ler AGENTS.md, PRODUCT_VISION.md, CURRENT_STATE.md, ROADMAP.md, RELEASE_CRITERIA.md e ADRs/QA relevantes. Verificar refs/PRs #7–16, ancestrais e diffs; não presumir que master é atual. Se o ambiente cloud não tiver refs/PRs remotos, use a árvore cumulativa disponível, registre o limite e não invente confirmação.
-2. Criar branch de consolidação própria a partir do handoff, preservando as outras. Reconciliar alterações realmente ausentes, verificar código e rodar baseline. Não encerrar após análise.
-3. Resolver os bloqueadores da Fase 0 e do importador com os critérios do Gate A, incluindo as verificações dirigidas de CURRENT_STATE e as regressões recuperadas da conversa em RELEASE_CRITERIA; testar, corrigir e repetir dentro do ambiente disponível. Preserve regras de domínio, backup/schema v4, fluxo de revisão e dados. Priorize integridade e uso real sobre aperfeiçoamentos opcionais.
-4. Verificar Expo/EAS preview-test, preparar candidato e procedimento consolidado de Gate B. Se não puder gerar APK por ambiente, credencial ou autorização, deixe os comandos e o impedimento exato; não afirme que o APK foi construído.
-5. Atualizar CURRENT_STATE e ROADMAP com resultados reais, não criar documentos de status redundantes. Entregar branch/commit e PR pronto para revisão (ou descrição/diff se a ferramenta não puder abrir PR). Não integrar develop/master nem fechar PRs existentes.
+Repositório [rafaaelalves/Mototrack](https://github.com/rafaaelalves/Mototrack). Esta revisão documental parte do #17 (`docs/codex-handoff`, `af7fd45`), que contém o código do #16 (`8cf7f16`). Localizar a ponta que inclui este plano em `docs/planejamento-margem-turno` ou na branch que o tiver incorporado. Comparar com as refs atuais antes de criar a branch de consolidação.
 
-## Saída esperada
-- candidato técnico, não apenas auditoria/plano;
-- lista de verificações com comandos, resultados e falhas residuais;
-- roteiro de uma sessão Android e instrução de build isolada;
-- critérios atendidos e não atendidos, riscos e decisões pendentes;
-- melhorias não essenciais no backlog, sem expandir escopo;
-- intervenção humana somente para bloqueios reais, autorização ou decisão relevante.
+Ler [AGENTS](../AGENTS.md), [visão](PRODUCT_VISION.md), [estado verificado](CURRENT_STATE.md), [roadmap](ROADMAP.md), [critérios](RELEASE_CRITERIA.md) e os ADRs aplicáveis. Se o checkout estiver limitado a uma branch, conferir as referências remotas e o refspec. Preservar o trabalho local. Se não for possível consultar alguma ref, registrar a limitação.
 
-## Prompt curto para colar
-> Leia AGENTS.md e docs/CODEX_HANDOFF.md integralmente, incluindo os documentos referenciados. Execute a tarefa de consolidação da Fase 0 e do importador Nubank até entregar o candidato técnico previsto no Gate A. Não encerre apenas com auditoria ou plano. Preserve dados, branches e escopo; rode e corrija os testes, prepare o QA Android e registre evidências e impedimentos reais. Não faça merge nem release sem minha aprovação.
+## Sequência de execução
+
+1. **Base e verificação inicial.** Conferir HEAD, status, PRs abertos e diferença contra `develop`. Conferir por conteúdo o #11 contra #7–10 e por ancestralidade a sequência até #17. Criar branch própria. Usar Node 22 e o lockfile. Registrar testes, tipos, lint, dependências e cobertura real do workflow. Não reaplicar a cadeia de PRs.
+2. **Primeira correção.** Transformar os ensaios de [recuperação v1](CURRENT_STATE.md#diagnóstico-do-candidato) em regressões permanentes. Restaurar de fato um v1, processar o CSV com linhas só recuperadas e depois misturadas, validar os metadados, exportar e restaurar v4, reimportar e comparar totais e vínculos. Reproduzir a falha antes da correção. Proteger também bases já inconsistentes e o caso de origem ambígua.
+3. **Demais bloqueadores.** Seguir a ordem 0.2 a 0.4 do roadmap e a lista do Gate A. Provar que a cópia anterior é utilizável e que o escopo de cada ação corresponde à prévia. Isolar cada mudança, corrigir e repetir as verificações. Atualizar a documentação só quando o comportamento ou as evidências mudarem.
+4. **Candidato.** Verificar Expo/EAS, bundle quando viável e [procedimento isolado](QA_BUILD_ANDROID_NUBANK.md). Vincular o relatório ao commit testado. Se o APK depender de autorização, credencial ou ambiente indisponível, registrar o impedimento e manter o Gate B pendente.
+5. **Entrega.** Informar branch, commit, PR para revisão ou diff, relação com os PRs existentes, comandos e resultados, falhas restantes e sessão de QA necessária. Registrar a evidência em [CURRENT_STATE](CURRENT_STATE.md). Separar melhorias opcionais. Integração, fechamento de PRs e lançamento dependem do proprietário.
+
+## Pedido curto para iniciar a próxima etapa
+
+> Leia AGENTS.md e docs/CODEX_HANDOFF.md com as referências. Execute a consolidação da Fase 0 e do importador até concluir o Gate A. Comece pela recuperação v1 → CSV → v4, preserve dados e branches e valide as correções. Prepare a sessão Android isolada e registre resultados e impedimentos. Não inicie a Fase 1, gere build remota paga, faça merge ou publique uma versão sem minha autorização.

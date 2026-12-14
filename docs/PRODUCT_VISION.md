@@ -24,6 +24,12 @@ O usuário não quer confirmar centenas de despesas uma por uma. Classificar em 
 Mesclar é conciliar origens, não substituir dados manuais. Preservar título, categoria, observações, valor, data e quilometragem do registro existente; mostrar descrição bancária em área própria e permitir desfazer o vínculo. “Adicionar como novo” é alternativa deliberada; “Não importar” não exclui o original e deve poder ser reaberto.
 O aprendizado também deve ajudar o cadastro manual: ao digitar um nome já utilizado, sugerir título e categoria anteriores, sem gravar automaticamente. A origem da categoria e o tipo de receita devem permanecer claros. O identificador bancário não é uma obrigação do cadastro manual. A existência de regras futuras não elimina a necessidade de verificar possíveis duplicatas.
 
+## Prioridade escolhida em 14/12/2026
+
+Depois da estabilização, **a primeira entrega reunirá turnos e custos** para responder quanto sobrou pelo trabalho. O proprietário escolheu estimar combustível pelo consumo e pelo preço do litro, reservar um valor por km e atribuir os gastos específicos do turno. A direção de longo prazo é calibrar essas premissas com abastecimentos e manutenção registrados por veículo.
+
+O [desenho de margem por turno](superpowers/specs/2026-12-14-margem-por-turno-design.md) propõe os limites do primeiro fechamento, um exemplo calculado e critérios de aceite. O [roadmap](ROADMAP.md) organiza as entregas seguintes. Detalhes de implementação e a ordem entre repasses e calibração seguem em revisão.
+
 ## Evolução planejada, após a versão estável
 - Turnos: duração, plataforma, estação, deslocamento, garantia, adicionais, quantidade de entregas, repasses previstos/recebidos.
 - Veículos: próprios/alugados, combustível, manutenção por km/tempo, custos e provisões sem dupla contagem; nenhum perfil pessoal hardcoded.

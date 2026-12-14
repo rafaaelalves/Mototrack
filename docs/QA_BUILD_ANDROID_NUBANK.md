@@ -1,67 +1,57 @@
-# Como testar a importação Nubank em Android
+# Preparar o Android para validar o candidato
 
-## Instalação segura (recomendada)
+Use esta página para preparar o ambiente. O roteiro funcional único e os resultados esperados ficam no [Gate B](RELEASE_CRITERIA.md#gate-b). A receita original do [PR #12](https://github.com/rafaaelalves/Mototrack/pull/12) corresponde à primeira importação e ao backup v2. A revisão atual inclui os PRs #15 e #16 e o formato v4.
 
-A partir deste branch `feat/nubank-csv-import`, o perfil `preview-test` produz um APK
-separado chamado **Mototrack (Teste)**, com package Android
-`com.rafah_as9.mototrack.test`. Ele pode ser instalado sem sobrescrever o
-Mototrack normal (`com.rafah_as9.Mototrack`).
+## 1. Identificar a versão
 
-1. No computador, abra um terminal na pasta do repositório e atualize a branch:
+Partir da branch candidata revisada no Gate A. Conferir se o commit é o mesmo do relatório técnico e se não há alterações locais inesperadas. Se algo divergir, reconciliar antes da build. Em uma instalação anterior, anotar a versão e distinguir atualização da variante de teste de instalação nova.
 
-```bash
-git fetch origin
-git switch feat/nubank-csv-import
-git pull --ff-only origin feat/nubank-csv-import
+```sh
+git status --short --branch
+git rev-parse HEAD
+node --version
 npm ci
 npm run test:unit
 npx tsc --noEmit
+npm run lint
 ```
 
-2. Faça login no EAS se for necessário, com a conta Expo que tem acesso ao projeto:
+Usar Node 22 no candidato. Guardar a saída e tratar falhas relevantes antes de prosseguir.
 
-```bash
-npx eas-cli login
+## 2. Confirmar o isolamento
+
+Conferir [eas.json](../eas.json), [app.config.js](../app.config.js) e a configuração efetiva do Expo. A configuração de teste vale somente com `APP_VARIANT=testing`.
+
+```sh
+# Bash
+APP_VARIANT=testing npx expo config --type public
+```
+
+```powershell
+# PowerShell, em uma sessão separada que será fechada após a consulta
+$env:APP_VARIANT = "testing"
+npx expo config --type public
+```
+
+| Verificar | Valor exigido para o teste |
+|---|---|
+| Perfil EAS | `preview-test`, distribuição interna e APK |
+| Nome | Mototrack (Teste) |
+| Identificador Android | `com.rafah_as9.mototrack.test` |
+| Esquema de URL | `mototrack-test` |
+
+O identificador principal é `com.rafah_as9.Mototrack`. Os perfis `preview` e `production` não selecionam a variante isolada. Interromper se o pacote divergir. Nunca desinstalar ou substituir o principal para testar.
+
+## 3. Gerar e instalar quando autorizado
+
+O EAS remoto pode exigir conta, credenciais de assinatura e consumo de cota. Somente com autorização e acesso apropriados, na árvore revisada, executar o comando abaixo. A configuração local por si só não produz APK.
+
+```sh
 npx eas-cli build --platform android --profile preview-test
 ```
 
-3. O serviço Expo gera um link para instalar o **APK de teste**. Confirme que o
-nome do aplicativo é `Mototrack (Teste)` antes de abrir. Se pedir a criação
-de credenciais de assinatura para o novo package, aceite apenas na conta Expo
-correta. Não use perfil `production` nem `preview` para este teste isolado.
+Registrar identificador da build, commit e perfil. Verificar o pacote do artefato antes da instalação. Fazer cópias de segurança verificadas fora dos aplicativos antes de atualizar. A variante isolada pode sobrescrever **a instalação de teste anterior** e migrar seu banco. Simular o upgrade com dados sintéticos controlados e usar aparelho ou emulador separado para a instalação limpa.
 
-4. Em **Configurações → Importar e revisar CSV**, escolha o CSV **da conta
-Nubank**, não o da fatura do cartão. Comece com um CSV de poucos registros
-fictícios, depois teste um extrato real apenas se estiver confortável.
+## 4. Registrar a sessão
 
-## Cenários mínimos para registrar o resultado
-
-- Abrir app recém-instalado com banco vazio.
-- Importar extrato válido: nenhuma transação entra no dashboard antes da revisão.
-- Repetir o mesmo CSV: zero itens duplicados; pendências permanecem.
-- Importar registro de entrada: exigir categoria (salário/entrega/receita única).
-- Marcar transferência e ignorar; nenhuma vira receita/despesa.
-- Salvar regra e importar CSV posterior de mesmo destinatário; mostrar sugestão,
-  mas exigir confirmação.
-- Testar `aplicar às semelhantes` e `desfazer`, incluindo proteção contra
-  duplicação manual.
-- Exportar backup **v2**. Confirmar que contém (em arquivo local protegido)
-  `transactions`, `bankImportRows` e `bankImportRules`.
-- Restaurar backup v2 no **app de teste** somente após salvar cópia fora dele,
-  conferir os registros e reimportar o CSV para verificar deduplicação.
-- Testar arquivo de fatura (`date,title,amount`): deve ser rejeitado
-  amigavelmente, sem escrever no banco.
-
-## Advertências
-
-- **Build passa no Node não é garantia de que o APK inicia nem que a tela funciona**.
-  O objetivo do teste no aparelho é descobrir exatamente isso.
-- Um APK `preview` comum usa o identificador do Mototrack normal e pode
-  substituir a instalação anterior. Use **somente `preview-test`** nesta etapa.
-- O banco de teste é independente do banco original; isso também significa que
-  não testa a migração in-place de dados reais do aplicativo antigo. Ela exige
-  teste específico com uma cópia controlada do banco.
-- Os extratos contêm informações financeiras sensíveis: não commitá-los no
-  GitHub. O importador trabalha localmente e os backups devem ficar em
-  armazenamento protegido.
-- Não desinstale o app original para instalar a variante de teste.
+Executar o [Gate B](RELEASE_CRITERIA.md#gate-b). Para cada falha, anotar a sequência mínima e o efeito nos totais. Remover identificadores e dados financeiros de qualquer evidência compartilhada. Se a instalação estiver bloqueada, indicar a causa, o commit pendente e quais cenários ainda precisam de aparelho.

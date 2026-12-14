@@ -1,123 +1,50 @@
-# Mototrack – Controle financeiro para motoboys 🏍💸
+# Mototrack
 
-App mobile feito com **React Native + Expo** para acompanhar ganhos, gastos e quilometragem de forma simples, visual e offline.  
-Pensado para **motoboys e entregadores**, mas útil para qualquer controle financeiro mensal.
+Controle offline de ganhos, despesas e quilometragem para entregadores. O objetivo é responder duas perguntas do dia a dia. **Quanto entrou e saiu no mês? Quanto sobrou pelo trabalho em cada turno?** A primeira já orienta o painel. A segunda é a próxima entrega de produto planejada.
 
----
+> **Situação em 14/12/2026** · Esta linha de trabalho reúne o painel, a Fase 0 e a revisão de extratos Nubank em avaliação. Há pendências de integridade e de testes no Android. A branch padrão é `master`. O código mais avançado analisado está no [PR #16](https://github.com/rafaaelalves/Mototrack/pull/16), seguido pela documentação do [#17](https://github.com/rafaaelalves/Mototrack/pull/17).
 
-## ✨ Funcionalidades
+| Quero entender… | Onde começar |
+|---|---|
+| O público, o problema e as decisões de produto | [Visão do produto](docs/PRODUCT_VISION.md) |
+| O que já entrou no projeto e o que continua em revisão | [Estado, branches e evidências](docs/CURRENT_STATE.md) |
+| As prioridades e o que vem depois | [Roadmap](docs/ROADMAP.md) · [Margem por turno](docs/superpowers/specs/2026-12-14-margem-por-turno-design.md) |
+| A próxima tarefa de desenvolvimento | [Instruções para agentes](AGENTS.md) · [Consolidação do candidato](docs/CODEX_HANDOFF.md) |
+| Como validar e decidir uma integração | [Critérios de entrega e sessão Android](docs/RELEASE_CRITERIA.md) |
 
-### 💰 Financeiro mensal
+## O que existe nesta base
 
-- Resumo do mês: **Entradas, Saídas e Saldo**.
-- Navegação por meses (anterior/próximo), sem avançar para meses futuros.
-- Lançamentos de **entrada** e **saída** com:
-  - valor em reais (armazenado em centavos),
-  - título,
-  - data,
-  - notas opcionais,
-  - edição e exclusão.
+- **Lançamentos.** Cadastro, edição, exclusão lógica, consulta por período e detalhes. Entradas distinguem entregas, salário e receita única. Há categorias de despesas, notas e distância opcional. Valores em centavos e distâncias em metros.
+- **Painel.** Entradas, saídas e resultado registrado do mês, categorias, gráfico mensal e receitas de entregas da semana atual. A tendência extrapola apenas entregas. O resultado registrado depende dos lançamentos e pode diferir do saldo bancário.
+- **Backup local.** O candidato usa SQLite e JSON v4, com leitura de formatos anteriores. Restaurar substitui os dados. Há [casos de recuperação em aberto](docs/CURRENT_STATE.md#diagnóstico-do-candidato), inclusive após reimportar um CSV sobre um backup antigo.
+- **Importação experimental.** CSV da conta Nubank, análise de pendências, comparação de coincidências, classificação em grupo, confirmação explícita, histórico e reversão seletiva. Classificar guarda uma proposta de categoria. Mesclar vincula a origem a um registro existente. Confirmar uma nova inclusão cria o lançamento. A fatura do cartão tem outro formato e fica fora deste fluxo.
 
-### 🏷 Categorias & KM
+## Desenvolvimento local
 
-- Despesas categorizadas em:
-  - **Combustível**, **Alimentação**, **Manutenção**, **Outros** (ou sem categoria).
-- Campo opcional de **KM rodados** em lançamentos de **entrada**.
-- Quilometragem armazenada em metros (`distanceMeters`) para facilitar cálculos.
+O projeto usa React Native, Expo SDK 54, Expo Router, TypeScript e `expo-sqlite`. Para reproduzir a base documental desta revisão, use Git, Node 22 e npm com o lockfile do projeto.
 
-### 📊 Estatísticas do mês
-
-- Total de **Entradas**, **Saídas** e **Saldo**.
-- **KM no mês** (soma de todos os distanceMeters).
-- **Custo por km** (R$/km com base nos gastos).
-- **R$/km (saldo)** – quanto sobra por km rodado.
-- Tela em formato de **bottom sheet** com:
-  - cards em grid,
-  - pager horizontal (2 páginas: visão geral e por categoria),
-  - indicador de página (dots).
-
-### 🔎 Detalhe da transação
-
-- Tela dedicada para ver melhor cada lançamento:
-  - data, tipo, valor, categoria, KM e notas.
-- Atalhos para **editar** ou **excluir** o lançamento.
-
-### 🎨 UI / UX
-
-- Tema escuro com:
-  - background roxo + **glow elíptico** em laranja usando `react-native-svg`,
-  - cards translúcidos com bordas suaves.
-- Ícones **Phosphor** em estilo _duotone_.
-- Tipografia **Nunito** via `@expo-google-fonts/nunito`.
-- Modais (`newEntry`, `stats`, detalhe da transação) com:
-  - fundo escurecido,
-  - animação de subida a partir da parte inferior da tela.
-
----
-
-## 🧱 Stack técnica
-
-- **React Native** (Expo)
-- **Expo Router**
-- **SQLite** com `expo-sqlite`
-- **react-native-svg** + `expo-linear-gradient`
-- **@expo-google-fonts/nunito**
-- **phosphor-react-native**
-- **react-native-safe-area-context**
-- **react-native-keyboard-aware-scroll-view**
-- **@react-native-community/datetimepicker**
-
----
-
-## 🗄 Modelagem do banco
-
-Tabela: `transactions`
-
-```sql
-CREATE TABLE IF NOT EXISTS transactions (
-  id INTEGER PRIMARY KEY NOT NULL,
-  dateISO TEXT NOT NULL,       -- "YYYY-MM-DD"
-  type TEXT NOT NULL,          -- 'income' | 'expense'
-  amountCents INTEGER NOT NULL,
-  title TEXT NOT NULL,
-  createdAt INTEGER NOT NULL,
-  notes TEXT,
-  category TEXT,
-  distanceMeters INTEGER       -- metros rodados (opcional)
-);
+```sh
+git clone --branch docs/planejamento-margem-turno https://github.com/rafaaelalves/Mototrack.git
+cd Mototrack
+git rev-parse HEAD
+npm ci
+npm run test:unit
+npx tsc --noEmit
+npm run lint
+npm start
 ```
 
-Migrations controladas via PRAGMA user_version no initDB, evitando quebrar dados antigos.
+O último comando inicia o servidor do Expo. Para conferir o aplicativo no Android use o [procedimento da variante isolada](docs/QA_BUILD_ANDROID_NUBANK.md). Trabalhe com dados sintéticos e guarde uma cópia externa antes de atualizar qualquer instalação de teste. Extratos, backups pessoais e credenciais devem ficar fora do repositório.
 
-## ▶️ Como rodar
+## Onde fica cada parte
 
-```
-git clone https://github.com/seu-usuario/mototrack.git
-cd mototrack
+| Área | Responsabilidade |
+|---|---|
+| [app](app) | Rotas e telas do painel, extrato, cadastro, detalhe, configurações e [revisão Nubank](app/import/nubank.tsx) |
+| [src/domain](src/domain) | Categorias, projeção, agrupamento de despesas, validação de backup e interpretação do CSV |
+| [src/db](src/db) | Migrações de `painel_v2.db`, lançamentos, fila de revisão, origem bancária, reversão e restauração |
+| [src/services](src/services) | Leitura, gravação e compartilhamento de arquivos no dispositivo |
+| [src/ui](src/ui) e [src/utils](src/utils) | Componentes visuais, gráficos, datas e formatação |
+| [tests](tests) e [workflow de validação](.github/workflows/quality.yml) | Testes de domínio e SQLite em Node, com verificação de tipos na integração contínua |
 
-# instalar dependências
-npm install
-# ou
-yarn
-
-# iniciar o projeto
-npx expo start
-# ou
-yarn expo start
-```
-
-Depois é só abrir no Expo Go (dispositivo físico) ou emulador.
-
-
-## 🧭 Evolução do projeto
-
-A proposta de evolução, as prioridades e os critérios de aceite estão em [docs/ROADMAP.md](docs/ROADMAP.md).
-
-A primeira etapa é estabilizar migrações e backup antes de adicionar turnos, veículos e rentabilidade. Consulte [docs/QA_PHASE0.md](docs/QA_PHASE0.md) para os testes exigidos antes de integrar a fase 0 à `develop`. Os documentos descrevem propostas e atividades pendentes; não devem ser confundidos com funcionalidades já lançadas.
-
-
-## Continuidade e versão candidata
-
-Para retomar o projeto com um agente ou desenvolvedor, comece por [AGENTS.md](AGENTS.md), [visão do produto](docs/PRODUCT_VISION.md), [estado atual](docs/CURRENT_STATE.md), [roadmap](docs/ROADMAP.md), [critérios de entrega](docs/RELEASE_CRITERIA.md) e [primeira tarefa de consolidação](docs/CODEX_HANDOFF.md).
-
-A descrição de funcionalidades e o exemplo de schema acima são históricos; os ADRs, migrações e CURRENT_STATE descrevem o trabalho experimental posterior, ainda não lançado. A branch padrão não contém necessariamente o trabalho mais recente. Não use o aplicativo principal para testar migrações ou importações. Node 22 e npm ci reproduzem o ambiente de CI; execute npm run test:unit e npx tsc --noEmit, além de lint e verificações descritas nos critérios. Use somente fixtures sintéticas e a variante Android preview-test autorizada para QA.
+As decisões técnicas começam no [ADR-001](docs/ADR-001-data-boundaries.md). A importação evoluiu do [CSV da conta](docs/ADR-002-nubank-import.md) para [lotes e aprendizado](docs/ADR-003-batches-and-learning.md), [histórico e reversão](docs/ADR-004-import-history-rollback.md) e [revisão por exceções](docs/ADR-005-smart-review.md).

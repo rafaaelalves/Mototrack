@@ -1,41 +1,79 @@
-# Critérios de entrega — Fase 0 + importador Nubank
+# Critérios de entrega · Fase 0 e importador Nubank
 
-Estado inicial: candidato ainda não validado no Android. Estes são critérios propostos para concluir a tarefa, não um atestado de aprovação.
+**14/12/2026 · Gates A, B e C pendentes.** A [análise da base](CURRENT_STATE.md) registra os resultados existentes. Cada aprovação vale para o commit examinado. Atualizar o registro quando uma correção alterar o candidato.
 
-## Gate A — candidato técnico (responsabilidade do agente)
-- [ ] Branch consolidada e revisável, baseada no trabalho cumulativo, sem regressões/perda de alterações. PR descreve relação com #7–16; sem merge automático.
-- [ ] npm ci, npm run test:unit, npx tsc --noEmit e npm run lint executados (ou bloqueio ambiental demonstrado). Nenhuma falha bloqueadora de código conhecida; baseline não é autorização para ocultar falhas relevantes.
-- [ ] Testes cobrem migrações 0/1/2/3→4, banco novo, versão futura rejeitada, integridade, compatibilidade de backup v1–v4, rollback atômico e cópia verificada. Falhas deixam estado anterior intacto.
-- [ ] Dashboard preserva todos os valores/categorias; salário/avulsas não extrapolados como entregas, não projeta saldo bancário fictício, não presume rentabilidade por km desconhecido.
-- [ ] Parser local da conta Nubank valida CSV e rejeita fatura incompatível, IDs conflitantes e entradas inválidas sem escrita parcial; reimportação/intervalos sobrepostos não duplicam.
-- [ ] Revisão: pendências completas, categorias persistidas ao adiar, classificação em massa conservadora, regras explícitas, análise sem criar lançamentos, comparação e resolução de duplicatas, ações de não contabilizar justificadas.
-- [ ] Confirmação de prontas é transacional, revalida prévia, aborta se candidatos mudarem; mesclar/desfazer não altera original; adicionar como novo exige confirmação. Cancelamento e reversão preservam manuais e bloqueiam transações editadas ou sem prova de origem.
-- [ ] Configuração Expo/EAS preview-test verificada, identificador isolado do app principal; bundle/build verificado quando ambiente permite. Nenhum gasto remoto ou credencial sem autorização.
-- [ ] Procedimento de QA único abaixo, resultados e limitações documentados, nenhum bloqueador resolvível deixado como simples tarefa futura.
+## Gate A · Candidato técnico
 
-### Regressões dirigidas recuperadas da conversa do importador
-- [ ] Classificação “Só neste extrato” restringe contagem, exemplos e gravação ao lote selecionado; nenhum outro lote é alterado. “Lembrar nas próximas” salva somente regras autorizadas, não substitui escolhas manuais e não aprova movimentos. Teste com duas importações abertas e nomes iguais/variantes.
-- [ ] Reimportar após restauração de backup v1 contendo marcador legado: linhas recuperadas entram em lote válido, contagens e intervalo corretos inclusive quando não há linhas novas; exportar e restaurar v4 sem referências órfãs. Não vincular dados conflitantes silenciosamente.
-- [ ] Abrir e trocar rapidamente itens/arquivos; a comparação corresponde à seleção atual, inclusive quando há vários candidatos ou somente coincidência interna do CSV. Todos os registros do histórico são alcançáveis, inclusive acima dos limites de consulta. Reabrir exclusões e desfazer mesclagens sem alterar manuais.
-- [ ] Categorias e motivos exibidos com rótulos humanos; controles contextuais, confirmação em lote e resumo fiel. Não confundir classificar/guardar, conciliar e confirmar criação de lançamento.
-- [ ] Reavaliar vulnerabilidades de dependências do baseline atual (o npm ci inicial de novembro relatou 64); documentar alcance, corrigir riscos bloqueadores de release e preservar compatibilidade Expo, sem atualização forçada em massa.
+Na próxima tarefa de desenvolvimento, reproduzir cada falha em uma base sintética e incorporar o caso à suíte quando automatizável. Registrar resultado anterior e posterior, inclusive falhas já presentes.
 
-## Gate B — QA Android (uma sessão consolidada, com aparelho/ambiente apropriado)
-Use dados sintéticos e a variante Mototrack (Teste). Exporte backup externo verificado da instalação de teste e do app principal antes de qualquer operação relevante; não desinstale ou sobrescreva o principal. Confirme identificador antes de instalar. A atualização da variante de teste pode migrar seu próprio banco. Não use o único banco real para validar operações destrutivas.
+### 0.1 · Base e qualidade
 
-1. Instalação nova: iniciar, registrar/editar/excluir lançamento, fechar/reabrir e conferir persistência. Testar upgrade de banco legado/v3 em ambiente controlado, versões incompatíveis e dados preservados; complementar casos de falha com testes automatizados.
-2. Dashboard: mês atual/anterior, receita fixa/entregas/avulsa, categorias diversas, km ausente, resultado e projeção. Conferir somas e rótulos com valores conhecidos.
-3. Importar CSV sintético com mais de 100 linhas, entradas/saídas, nomes semelhantes, categorias desconhecidas, transferências próprias, pagamentos de fatura, coincidências manuais e duplicatas internas. Conferir grupos, contadores, navegação/scroll, responsividade; nada entra nos totais antes de aprovação. Reimportar o arquivo e um intervalo sobreposto; rejeitar CSV inválido/de cartão.
-4. Adiar/retomar categoria, classificar semelhantes com e sem regra futura, testar conflito de histórico e sugestões no cadastro manual; nenhuma classificação lança transação.
-5. Mesclar duplicata com manual, confirmar título/categoria/valor/observações/km originais preservados e sem duplicação. Desfazer vínculo, adicionar como novo com confirmação e não importar; conferir totais, motivos e origem bancária separada no detalhe da transação; reabrir item não importado e confirmar que volta à fila.
-6. Aprovar prontas em lote após prévia e conferir somas; exceções continuam pendentes. Não contabilizar transferência própria/fatura já registrada; não omitir Pix de terceiros automaticamente.
-7. Cancelar pendências e reimportar; testar histórico de lote concluído/cancelado, prévia e reversão de lançamentos elegíveis, preservando manuais, mesclados e editados. Verificar reimportação após reversão.
-8. Exportar/restaurar v4 na instalação de teste, conferir filas, regras, vínculos, eventos, totais; restaurar backups sintéticos legados v1/v2/v3; conferir avisos de substituição/limitações, cópia externa e persistência após reinício.
-9. Registrar build/commit, aparelho/versão Android, cenário, esperado/observado, PASS/FAIL/BLOCKED. Agrupar falhas e retornar ao agente para correção dirigida, sem repetir cenários não afetados salvo regressão necessária.
+- [ ] Verificar a cadeia de #7–17 descrita no [estado atual](CURRENT_STATE.md), a ponta da documentação e o diff contra `develop`. Preservar as branches existentes. Descrever o que já está contido no candidato.
+- [ ] Rodar `npm ci`, `npm run test:unit`, `npx tsc --noEmit` e `npm run lint` com Node 22. Registrar versão, saída e falhas. Confirmar se o workflow cobre a nova branch ou a base do PR. Documentar qualquer impedimento ambiental e o que falta executar.
+- [ ] Reavaliar dependências e o alcance de alertas em execução e build. Tratar os riscos que bloqueiam a entrega mantendo a compatibilidade com Expo. A contagem de novembro é histórica. Evitar atualização forçada em massa.
 
-Referências detalhadas: QA_INTEGRACAO_PHASE0.md, QA_BUILD_ANDROID_NUBANK.md (branch e versão históricas), QA_NUBANK_REVIEW_FLOW.md e ADR-001 a ADR-005. Em conflito de UX, ADR-005 representa a proposta mais recente; confira código e teste.
+### 0.2 · Preservação e recuperação
 
-## Gate C — integração e lançamento
-- Gate A aprovado e Gate B aprovado nos cenários críticos de integridade e uso. Falhas cosméticas não bloqueiam salvo impacto de uso; registrar backlog.
-- Proprietário aprova integração em develop e eventual release em master após revisão, com estratégia de backup e atualização. Não fechar PRs sobrepostos antes de verificar equivalência e autorização.
-- Se ambiente/credenciais/aparelho impedirem Gate B, entregue o candidato técnico com o bloqueio explícito; não declare produção pronta. Nada de iniciar Fase 1 para contornar um bloqueio de release.
+- [ ] Cobrir instalação nova, legado v0, bancos v1, v2 e v3 com estruturas históricas e atualização até v4. Conferir IDs, centavos, notas, km ausentes, exclusões, índices, decisões, regras, vínculos e eventos. Repetir a inicialização. Rejeitar versão futura ou estrutura incompatível sem apagar dados.
+- [ ] Restaurar JSON v1 com marcador legado e reimportar o CSV. Cobrir só recuperadas, recuperadas + novas, IDs já presentes e intervalo sobreposto. Cada linha recuperada pertence a um lote válido. Contagem original e datas refletem todas as linhas daquele lote. Gerar e restaurar v4 e repetir o CSV sem duplicar. Verificar também a recuperação segura de uma base já afetada, preservando os originais e sinalizando ambiguidades.
+- [ ] Validar origem diante de marcador repetido, mudança de direção, valor ou data, vínculo anterior e transação inativa. Impedir associação automática ambígua e reativação indevida. Em v4 sintético com duas origens para a mesma transação, rejeitar a inconsistência antes de substituir o banco e bloquear reversão se a inconsistência já existir na base.
+- [ ] Aceitar formatos v1–v4 com avisos das limitações de cada versão. Recusar arquivo inválido ou realmente vazio quando puder apagar dados. Salvar e reler a cópia prévia. Falha ao escrever, reler ou executar SQL mantém o estado anterior. Exercitar falha no meio da restauração, da aprovação e da reversão.
+- [ ] Antes de aprovar o primeiro lote, salvar cópia com fila e zero lançamentos. Depois da aprovação, localizar essa cópia específica, exportá-la e restaurá-la mediante confirmação de substituição. Recuperar a fila e o estado financeiro anteriores.
+
+### 0.3 · Revisão sob controle do entregador
+
+- [ ] Aceitar CSV da conta. Recusar arquivo de cartão, linha inválida e mesmo identificador com dados divergentes sem escrita parcial. Reimportação e sobreposição não duplicam. Classificar e adiar preservam os rascunhos sem criar transações.
+- [ ] Em dois lotes abertos com loja idêntica e variantes, “Só neste extrato” restringe contagem, exemplos e gravação ao selecionado. “Lembrar nas próximas” grava apenas chaves autorizadas. Preservar rascunhos e regras fora do alcance apresentado. Não aprovar por inferência.
+- [ ] Selecionar rapidamente itens e lotes. Respostas antigas nunca substituem a seleção atual. Se o arquivo for inteiramente conhecido, informar isso sem induzir aprovação de outro lote. Distinguir colisão interna do CSV de coincidência com lançamento existente e sinalizar candidatos já vinculados.
+- [ ] Alcançar o 26º candidato e o 201º registro tanto de mesclados quanto de excluídos. Comparar quantidades com o banco. Oferecer reabertura só para decisões elegíveis e permitir desfazer mesclagens preservando o manual.
+- [ ] Conferir que as quatro classes somam todas as pendências do lote. Exibir categoria, origem da sugestão e motivo em português. Respeitar escolhas explícitas e tratar histórico conflitante como dúvida. Manter revisão individual opcional das prontas e obrigatória das ambiguidades.
+- [ ] A aprovação em lote revalida prévia, IDs, categorias, valores e coincidências na transação. Mudança invalida a operação inteira. Se surgir duplicata após a prévia individual, exigir nova decisão explícita antes de adicionar como novo. Mesclar preserva o original. Cancelar remove apenas pendências. Reverter afeta apenas importadas ativas, íntegras, sem edição e com origem comprovada.
+
+### 0.4 e 0.5 · Painel e preparação
+
+- [ ] Conferir a soma das categorias, incluindo as menores e os lançamentos sem categoria, no mês atual e no encerrado. Somente entregas alimentam a tendência. Salário, receitas únicas e gastos pontuais ficam pelos valores registrados. Usar o mesmo corte para receita realizada e média no painel e no gráfico, inclusive com data futura. Não inferir lucro por km com distância ausente.
+- [ ] Editar apenas o título de uma entrada de 23.456 m e preservar os 23.456 m. Em uma importada, preservar a origem e as notas pessoais sem transformar o identificador técnico em campo de edição. A edição deve impedir reversão automática.
+- [ ] Conferir [Expo, EAS e isolamento](QA_BUILD_ANDROID_NUBANK.md), validar o bundle quando viável e registrar o que foi executado. Resolver falhas bloqueadoras ao alcance do ambiente. Manter visíveis impedimentos externos e qualquer evidência ainda necessária.
+
+## Gate B
+
+Realizar **uma sessão de QA Android no Mototrack (Teste)** com dados sintéticos e cópias externas verificadas. Seguir a [preparação da build](QA_BUILD_ANDROID_NUBANK.md). O pacote obrigatório é `com.rafah_as9.mototrack.test`. Nunca substituir ou desinstalar o principal.
+
+### Caso de referência para o extrato
+
+Em base de teste vazia, cadastrar uma única despesa manual de R$ 30,00 em 02/05/2026, título “Compra de teste”, categoria Outros e uma observação. Salvar o bloco abaixo como CSV UTF-8. Todos os identificadores são fictícios.
+
+```csv
+Data,Valor,Identificador,Descrição
+02/05/2026,-30.00,teste-0001,Compra no débito - Loja Exemplo
+03/05/2026,-20.00,teste-0002,Compra no débito - Posto Exemplo
+04/05/2026,-8.00,teste-0003,Compra no débito - Padaria Exemplo
+05/05/2026,100.00,teste-0004,Transferência recebida pelo Pix - Plataforma Exemplo
+06/05/2026,-40.00,teste-0005,Pagamento de fatura
+```
+
+| Ação | Resultado esperado | Despesas ativas |
+|---|---|---:|
+| Selecionar CSV | 5 pendências = 2 prontas, 1 possível duplicata, 1 sem categoria e 1 sugestão de não contabilizar | R$ 30,00 |
+| Mesclar a coincidência de R$ 30 com o manual | 4 pendências. Título, categoria e observação permanecem | R$ 30,00 |
+| Aprovar as duas prontas após conferir a prévia | 2 pendências. Entram somente R$ 20 + R$ 8 | R$ 58,00 |
+| Reimportar o arquivo | 0 novas. Pix e fatura aguardam decisão | R$ 58,00 |
+| Reverter as duas importadas sem edição | 1 manual ativo com vínculo preservado, 2 inativas, 2 pendentes | R$ 30,00 |
+
+### Roteiro de aparelho
+
+1. Conferir instalação nova, persistência após reinício e atualização controlada de base antiga. Verificar cadastro, edição, exclusão e painel com os casos de 0.4 em uma base separada.
+2. Rodar o caso de referência. Conferir entradas, despesas, resumo e histórico em cada passo. Reimportar após a reversão e confirmar que nada foi duplicado.
+3. Usar mais de 100 linhas, dois extratos, período sobreposto, coincidências internas, lojas parecidas, Pix a terceiros e transferência própria. Testar rolagem, filtros, troca rápida, rascunhos e classificação com e sem regra. Verificar sugestões no cadastro manual e acesso aos últimos registros das listas extensas.
+4. Desfazer vínculo, adicionar como novo com confirmação e reabrir ignoradas. Conferir motivo de não contabilização, cancelamento e reimportação. Editar uma importada e verificar que a reversão preserva editadas, manuais e mescladas. Rejeitar CSV inválido e fatura de cartão.
+5. Localizar a cópia anterior ao primeiro lote e restaurá-la. Exercitar backups v1–v4, exportação externa, alertas de substituição e reinício. Conferir transações, pendências, regras, vínculos e eventos disponíveis em cada versão. Executar o ciclo v1 → CSV → v4.
+
+Registrar por cenário **commit, build, aparelho, Android, estado inicial, esperado, observado e PASS / FAIL / BLOCKED**. Agrupar falhas, corrigir e repetir os cenários afetados. Os roteiros antigos em `QA_*.md` documentam versões específicas. Para o fluxo atual, consultar o [ADR-005](ADR-005-smart-review.md) e os casos acima.
+
+## Gate C · Integração e lançamento
+
+- [ ] Gates A e B aprovados para o candidato, com zero perda de dados, alteração indevida de manual, duplicação silenciosa ou bloqueio de recuperação nos cenários críticos. Registrar pendências cosméticas separadamente.
+- [ ] Conferir a equivalência final dos PRs sobrepostos e obter aprovação do proprietário para integrar em `develop`. Fechamento de PRs anteriores e eventual release em `master` exigem autorização própria.
+- [ ] Documentar a versão, as cópias externas e como recuperar os dados se a atualização falhar. Um binário antigo pode recusar um banco mais recente. Validar o par app e backup compatível antes de considerar retorno à versão anterior.
+
+Se faltar aparelho, credencial ou autorização para a build, entregar a evidência técnica disponível, registrar o bloqueio e manter o Gate B pendente. A próxima fase de produto aguarda a conclusão deste marco.

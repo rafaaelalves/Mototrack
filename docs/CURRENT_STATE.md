@@ -1,30 +1,69 @@
-# Estado do projeto — handoff de 14/12/2026
+# Estado do Mototrack em 14/12/2026
 
-## Referências verificadas no GitHub
-- master (branch padrão): 1421873f2af2f1a5fbd07d8b85421b2c99677370; develop: b0157f1b42023f6050d64d2425013eb04e2e57d9. PRs #5 e #6 já integrados a develop, não partir cegamente de master.
-- integration/phase0: cf13de4b82a652ecebf999e16b516d21ef832b00.
-- feat/nubank-smart-review: 8cf7f16263948370fd0467a518edd8da3c5b59d7, base de código deste handoff. Comparação GitHub confirma que contém integration/phase0 (108 commits à frente, 0 atrás).
-- 10 PRs de implementação (#7–16) abertos, todos drafts, além do PR documental [#17](https://github.com/rafaaelalves/Mototrack/pull/17). Última alteração de código anterior ao handoff: 20/11/2026. Não houve integração desses PRs em develop/master.
-- A branch docs/codex-handoff parte do último commit acima. É documentação apenas; não implica aprovação do código.
+**Base analisada** — [`docs/codex-handoff` em af7fd45](https://github.com/rafaaelalves/Mototrack/tree/af7fd45a9db0e27b2e2bd8b8b555a6244fa0212c). O candidato continua em revisão. A sequência de correções está no [roadmap](ROADMAP.md), o aceite está nos [critérios de entrega](RELEASE_CRITERIA.md) e a próxima execução está no [brief de consolidação](CODEX_HANDOFF.md).
 
-| PR | Branch | Base | Entrega proposta |
+## Como chegamos aqui
+
+| Período | Evolução | Situação no Git |
+|---|---|---|
+| Nov/2025 a jan/2026 | Projeto inicial, lançamentos SQLite, estatísticas, detalhe, backup, configurações e refino de cadastro | Histórico inicial e [#1](https://github.com/rafaaelalves/Mototrack/pull/1) em `master` |
+| Jan a mai/2026 | Filtros, categorias, dashboard, extrato separado e gráficos semanal e mensal | [#2](https://github.com/rafaaelalves/Mototrack/pull/2) e [#3](https://github.com/rafaaelalves/Mototrack/pull/3) em `master`. [#4](https://github.com/rafaaelalves/Mototrack/pull/4) trouxe `master` para `develop` |
+| Jun a ago/2026 | Gráfico por categoria, revisão do painel, tipos de entrada e projeções | [#5](https://github.com/rafaaelalves/Mototrack/pull/5) e [#6](https://github.com/rafaaelalves/Mototrack/pull/6) integrados a `develop` |
+| Nov/2026 | Estabilização do banco e dos indicadores, depois importação Nubank, revisão, aprendizado, histórico e conciliação | #7–16 em rascunho, com código acumulado no #16 |
+| Dez/2026 | Continuidade do projeto, verificação de riscos e priorização de turnos com custos | [#17](https://github.com/rafaaelalves/Mototrack/pull/17) em rascunho, seguido desta revisão documental. O [desenho da Fase 1](superpowers/specs/2026-12-14-margem-por-turno-design.md) aguarda revisão |
+
+## Branches e PRs
+
+No levantamento anterior à criação da branch de planejamento, o GitHub listava **14 branches, 17 PRs e nenhuma issue avulsa**. Os PRs #1–6 foram integrados e #7–17 estavam abertos como rascunhos. O histórico local completo das refs tinha 186 commits distintos e nenhuma tag. Isso não identifica a versão instalada no telefone.
+
+- `master` (padrão) em `1421873` → `develop` (integração) em `b0157f1`, seis commits adiante. A branch remanescente `feat/income-projection` em `360d455` já é ancestral de `develop`.
+- #7–10 partem de `develop`. **As pontas dessas quatro branches não são ancestrais do #11.** A comparação de arquivos confirma a consolidação por conteúdo em `98233b6` e revisões seguintes. Os testes específicos, o núcleo de projeção, as migrações e os validadores correspondem. O #11 combinou os dois ajustes do painel, unificou o workflow, extraiu `restoreCore` e adicionou testes integrados.
+- `develop` → #11 → #12 → #13 → #14 → #15 → #16 → #17 formam uma cadeia de ancestrais. O #16 está 108 commits à frente do #11 e nenhum atrás. Os sete commits do #17 alteram somente oito arquivos Markdown. Uma nova tarefa deve comparar a ponta atual com esta referência antes de escolher a base.
+
+| PR | Branch e commit analisado | Base | Entrega proposta |
 |---|---|---|---|
-| [#7](https://github.com/rafaaelalves/Mototrack/pull/7) | chore/phase0-data-foundation | develop | migrações SQLite |
-| [#8](https://github.com/rafaaelalves/Mototrack/pull/8) | chore/phase0-backup-safety | develop | backup seguro |
-| [#9](https://github.com/rafaaelalves/Mototrack/pull/9) | fix/phase0-financial-insights | develop | dashboard |
-| [#10](https://github.com/rafaaelalves/Mototrack/pull/10) | fix/phase0-projection-semantics | develop | projeções |
-| [#11](https://github.com/rafaaelalves/Mototrack/pull/11) | integration/phase0 | develop | integração #7–10 |
-| [#12](https://github.com/rafaaelalves/Mototrack/pull/12) | feat/nubank-csv-import | integration/phase0 | parser, fila, dedupe, backup v2 |
-| [#13](https://github.com/rafaaelalves/Mototrack/pull/13) | fix/nubank-review-flow | feat/nubank-csv-import | paginação e rascunhos |
-| [#14](https://github.com/rafaaelalves/Mototrack/pull/14) | feat/nubank-review-batches-and-learning | fix/nubank-review-flow | cancelar pendências, aprendizado |
-| [#15](https://github.com/rafaaelalves/Mototrack/pull/15) | feat/nubank-import-history-rollback | feat/nubank-review-batches-and-learning | histórico, reversão, v3 |
-| [#16](https://github.com/rafaaelalves/Mototrack/pull/16) | feat/nubank-smart-review | feat/nubank-import-history-rollback | revisão inteligente, v4 |
+| [#7](https://github.com/rafaaelalves/Mototrack/pull/7) | chore/phase0-data-foundation · `84d6b50` | develop | Migrações SQLite |
+| [#8](https://github.com/rafaaelalves/Mototrack/pull/8) | chore/phase0-backup-safety · `ef2193a` | develop | Validação, cópia e restauração |
+| [#9](https://github.com/rafaaelalves/Mototrack/pull/9) | fix/phase0-financial-insights · `0aab0f1` | develop | Categorias e rótulos do painel |
+| [#10](https://github.com/rafaaelalves/Mototrack/pull/10) | fix/phase0-projection-semantics · `3a1f6be` | develop | Projeção de entregas |
+| [#11](https://github.com/rafaaelalves/Mototrack/pull/11) | integration/phase0 · `cf13de4` | develop | Integração #7–10 |
+| [#12](https://github.com/rafaaelalves/Mototrack/pull/12) | feat/nubank-csv-import · `723073f` | #11 | CSV da conta, fila, deduplicação, v2 e variante de teste |
+| [#13](https://github.com/rafaaelalves/Mototrack/pull/13) | fix/nubank-review-flow · `226973b` | #12 | Paginação, rascunhos e comparação |
+| [#14](https://github.com/rafaaelalves/Mototrack/pull/14) | feat/nubank-review-batches-and-learning · `7e4b4aa` | #13 | Cancelamento de pendências, grupos e sugestões |
+| [#15](https://github.com/rafaaelalves/Mototrack/pull/15) | feat/nubank-import-history-rollback · `a9230aa` | #14 | Histórico, reversão e v3 |
+| [#16](https://github.com/rafaaelalves/Mototrack/pull/16) | feat/nubank-smart-review · `8cf7f16` | #15 | Revisão por exceções, conciliação, confirmação em lote e v4 |
+| [#17](https://github.com/rafaaelalves/Mototrack/pull/17) | docs/codex-handoff · `af7fd45` | #16 | Visão, escopo, QA e continuidade |
 
-Não reaplicar automaticamente #7–10 ou #12–16 sobre a branch cumulativa. Conferir diffs, ancestralidade e eventuais alterações ausentes; consolidar uma vez, com base atualizada e revisão do proprietário.
+**Para integrar o trabalho**, manter as branches originais. Trabalhar a partir da documentação cumulativa em branch própria, com correções pequenas e revisão do conjunto contra `develop`. Antes da integração, atualizar a comparação caso a base tenha avançado. Escolher uma única via para incorporar o conjunto. Não reaplicar os PRs intermediários nem fechar os sobrepostos sem conferir equivalência e obter autorização.
 
-## Evidências e limites
-- CI do HEAD anterior ao handoff aprovado em [run 44786204908](https://github.com/rafaaelalves/Mototrack/actions/runs/44786204908), com Node 22, npm ci, TypeScript e testes unitários. A execução final registrou 93/93 testes aprovados e TypeScript sem erros, no commit 8cf7f16263948370fd0467a518edd8da3c5b59d7; reexecutar para estabelecer o baseline atual. O workflow não executa lint ou Android. Seus filtros de branch não cobrem necessariamente novas branches.
-- **QA humano de novembro (relato direto do proprietário nesta conversa, não logs instrumentados):** o APK inicial do PR #12 foi instalado como Mototrack (Teste); restaurou um backup antigo do Drive e abriu a fila de um CSV de maio. A restauração gerou cópia prévia do estado vazio. Foram observados o aparente limite de 100, a categoria perdida ao adiar, e a ausência de comparação detalhada de duplicatas. Depois do PR #13, o proprietário relatou “funciona bem”; ainda pediu cancelamento de extratos e reconhecimento de variantes como Oxxo/Oxxo Piscinas. Após a entrega do PR #14, relatou “eu testei e funcionou”. Isso é evidência positiva de uso, não cobertura individual de todos os cenários. Não há resultado explícito de QA dos PRs #15/#16 nesta conversa.
+## Evidências de teste
+
+- **GitHub Actions.** Há execução bem-sucedida nas pontas dos PRs #7–16, incluindo [#11](https://github.com/rafaaelalves/Mototrack/actions/runs/43792489384), [#15](https://github.com/rafaaelalves/Mototrack/actions/runs/44548229652) e [#16](https://github.com/rafaaelalves/Mototrack/actions/runs/44786204908). O #16 registrou 93/93 e TypeScript em Node 22. O [workflow](../.github/workflows/quality.yml) restringe pushes a branches específicas e PRs às bases `develop` e `integration/phase0`. Não foi localizada execução de push ou PR para `af7fd45`. O workflow não inclui lint nem Android.
+- **Conferência local em 14/12.** `npm run test:unit` em `af7fd45` com Node 24.22.3 passou em 93/93, sem testes ignorados. Os ensaios adicionais abaixo foram feitos em SQLite em memória com dados sintéticos, fora da suíte versionada. Nesta revisão documental ficaram de fora instalação de dependências, nova checagem de tipos, lint, auditoria, bundle, build e aparelho.
+- **Migrações históricas.** Bancos criados pelas migrações de `98233b6` (v1), `2f9e2c6` (v2) e `3110968` (v3) passaram individualmente para v4. A amostra tinha duas transações, uma delas inativa, distância de 23.456 m, uma pendência e uma regra a partir de v2, lote e evento na v3. Os registros conferiram após migração, `integrity_check`, validação do objeto v4, reaplicação pelo núcleo SQL e nova inicialização. Falta tornar esses casos permanentes e validar arquivos e SQLite do Expo.
+- **Caso de referência do [Gate B](RELEASE_CRITERIA.md#gate-b).** O CSV sintético de cinco linhas foi lido pelo parser e executado no núcleo SQLite. A mesclagem preservou os campos do manual. As despesas ativas passaram de R$ 30 para R$ 58 com duas aprovações e voltaram a R$ 30 após a reversão. As duas reimportações criaram zero linhas novas. O ensaio não exercitou a interface nem o sistema de arquivos.
+
+## Diagnóstico do candidato
+
+### Reproduzido em SQLite em memória em 14/12
+
+| Ensaio | Observado em `af7fd45` | Consequência |
+|---|---|---|
+| Restaurar v1 com uma transação importada, reprocessar o mesmo ID da nota | Uma linha recuperada, **zero lotes**. Com uma segunda linha nova em outro dia, duas linhas e lote com contagem 1 e intervalo só do segundo dia | O [validador do objeto v4](../src/domain/backupValidation.ts) recusa os dois casos. O [gerador de backup](../src/db/backup.ts) usa essa validação, inclusive para as cópias prévias |
+| Repetir o primeiro caso com R$ 12,50 no lançamento e R$ 10,00 no CSV | O [importador](../src/db/nubankImportCore.ts) vinculou pelo marcador apesar da diferença. Sem marcador no controle, a linha ficou pendente e o objeto v4 foi aceito | Há risco de atribuir origem incorreta por uma nota legada |
+| Classificar uma compra em A com outra da mesma loja em B | Prévia de duas e duas categorias alteradas para uma linha em cada extrato. Nenhum lançamento criado | “Só neste extrato” alcança outro lote, inclusive na contagem |
+| Comparar outra linha com o mesmo dia, direção e valor de uma já importada | Um candidato listado. A operação de mesclar recusou o vínculo anterior | A comparação precisa indicar quando a operação está indisponível |
+| Restaurar um objeto v4 sintético incoerente, com uma linha `imported` e outra `merged` apontando para a mesma transação | O validador aceitou e a [prévia de reversão](../src/db/bankBatchRollback.ts) mostrou uma elegível e zero bloqueadas | A origem compartilhada deveria impedir a reversão. O teste parou na prévia, sem executar uma exclusão |
+
+### Leitura de código · validar no fluxo completo
+
+- **Cópia do primeiro lote.** O [seletor de restauração](../src/services/backupFile.ts) rejeita arquivos sem transações quando o banco atual tem lançamentos. O [núcleo SQL](../src/db/restoreCore.ts) considera também fila e lotes. Uma cópia gerada antes da primeira aprovação pode ter só pendências. Verificar acesso àquela cópia após reiniciar. A ação de exportar cria outro arquivo.
+- **Regras e seleção.** Em [nubankImportCore](../src/db/nubankImportCore.ts), a prévia de grupo considera linhas sem categoria. A gravação de regras coleta também chaves fora da prévia e pode substituir regras anteriores. A categoria segue a ordem rascunho, regra, padrão do CSV e histórico. Verificar conflitos. Na [tela de revisão](../app/import/nubank.tsx), alternar itens ou lotes rapidamente pode deixar respostas antigas visíveis. A comparação limita a 25 candidatos e as consultas de mesclados e excluídos a 200 cada. O teste de 135 itens do #13 cobre a fila anterior.
+- **Edição e painel.** [Novo lançamento](../app/newEntry.tsx) carrega notas técnicas no editor e arredonda os km a uma casa ao abrir. Editar só o título pode converter 23.456 m em 23.500 m. O [painel](../app/index.tsx) consulta o mês inteiro e o [gráfico](../src/ui/charts/MonthlyIncomeExpenseChart.tsx) oculta dias futuros na série realizada. Conferir com entrada futura no mesmo mês e alinhar a data de corte da média.
+
+## Relatos de uso de novembro preservados no handoff de dezembro
+
+- O proprietário instalou o APK do PR #12 como Mototrack (Teste), restaurou um backup antigo do Drive e abriu a fila de um CSV de maio. A restauração gerou cópia prévia do estado vazio. Foram observados o aparente limite de 100, a categoria perdida ao adiar, e a ausência de comparação detalhada de duplicatas. Depois do PR #13, o proprietário relatou “funciona bem” e ainda pediu cancelamento de extratos e reconhecimento de variantes como Oxxo/Oxxo Piscinas. Após a entrega do PR #14, relatou “eu testei e funcionou”. Isso é evidência positiva de uso, não cobertura individual de todos os cenários. Falta evidência explícita de QA Android dos PRs #15 e #16.
 - O proprietário planejou abandonar a revisão de maio e restaurar novamente o backup de agosto para recomeçar de um estado conhecido. Não há confirmação de que concluiu essa restauração. A ausência de uma despesa após “Salvar e próxima” não demonstrou erro: categoria em rascunho não é aprovação; a aprovação individual cria o lançamento imediatamente, sem esperar o fim do extrato.
 - A dúvida sobre duplicatas já aprovadas motivou o histórico/reversão do #15. A dúvida sobre transferências, controles redundantes e a necessidade de revisar 146 itens motivou a reformulação #16. A revisão por exceções é requisito de produto, não mera mudança visual.
 - PR #16 permanece experimental, sem build Android/QA confirmado. A proposta inclui resumo de quatro grupos, classificação sem lançamento, mesclagem que preserva original, confirmação atômica de prontas, backup/schema v4 e desfazer vínculo. Ver ADR-005.
@@ -38,18 +77,5 @@ Não reaplicar automaticamente #7–10 ou #12–16 sobre a branch cumulativa. Co
 - Evolução cumulativa: #12 (61 testes após variante de build), #13 (65), #14 (75), #15 (81), #16 (93). São contagens históricas de CI, não cobertura Android.
 - O CSV suportado é da conta Nubank (`Data,Valor,Identificador,Descrição`), não da fatura (`date,title,amount`). IDs externos são técnicos, não campos manuais. Os dados adicionais da mesclagem são exibidos separadamente no detalhe do lançamento via `src/db/bankProvenance.ts`. O marcador legado em notes ainda existe para compatibilidade e prova de origem; não removê-lo isoladamente.
 
-## Verificações dirigidas antes de fechar o candidato (leitura estática do HEAD, 14/12)
-Não são resultados de reprodução Android. Corrigir os casos comprovados por teste, mantendo escopo do Gate A:
-1. **Escopo de classificação em massa:** em `src/db/nubankImportCore.ts`, `getPendingCategoryGroupCore`, `categorizePendingGroupCore` e `rememberCategoryGroupCore` filtram origem/status/tipo/chave, mas não `createdAt`. Logo a UI “Só neste extrato” pode alterar categorias de outros lotes pendentes. Limitar seleção, prévia e escrita ao lote correto; lembrar para o futuro é uma regra separada. Teste com dois lotes e a mesma loja, preservando decisões e regras previamente escolhidas.
-2. **Recuperação de backup v1 e integridade do lote:** `stageNubankRowsCore` recupera uma linha pelo marcador legado em notes e incrementa repeated, mas não created nem intervalo; só cria metadados de lote se created > 0. Uma importação composta apenas por recuperadas pode produzir linhas órfãs; lote misto pode ter contagem original incorreta e o backup v4 pode ser rejeitado. Testar recuperadas puras e misturadas, vínculos/dados conflitantes, exportação/restauração v4 e reimportação. Não alterar lançamentos manuais.
-3. **Revisão/recuperação acessível:** consultas de mesclados e excluídos têm LIMIT 200 sem offset; comparação de candidatos limita a 25. Implementar navegação ou outra forma explícita de alcançar todos, sem apresentar subconjunto como total. Verificar troca rápida de item/lote: `chooseItem` carrega matches assincronamente e um efeito limpa a lista; resultados antigos não podem ser aplicados à seleção nova. Validar ausência de candidato existente em coincidência interna do CSV, indicar claramente que são duas linhas bancárias, não registros manuais.
-4. **Aprendizado e clareza:** verificar prioridade da regra explícita, histórico consistente e heurística (atualmente manual → regra → parser → histórico apenas se não houver categoria). Conflito de histórico não deve virar confiança automática. Mostrar rótulo de categoria e motivo em português, não chaves internas. Exibir ações de grupo apenas quando aplicáveis, com contagem e exemplos; manter confirmação em lote e possibilidade de revisar todos. Não ampliar para aliases universais ou novos bancos nesta entrega.
-
-## Bloqueadores da primeira entrega
-1. Reconciliar o estado real das branches/PRs e a documentação, sem duplicar código nem perder trabalho.
-2. Reexecutar testes, tipos, lint e verificações de configuração/bundle; corrigir regressões e bloqueadores do escopo, não iniciar Fase 1.
-3. Consolidar os cenários de QA Android e validar migração/backup/UX com dados sintéticos. APK isolado apenas com autorização/credenciais necessárias.
-4. Entregar candidato revisável; aprovação Android e autorização de merge/release permanecem com o proprietário.
-
 ## Continuidade
-O histórico deste handoff foi recuperado parcialmente de conversas anteriores e conferido contra PRs/docs. Outros chats podem complementar fatos e prioridades. Registre data, fonte (PR, commit, teste ou decisão do proprietário), impacto, e se o item é confirmado, hipótese ou pendente. Não inclua dados pessoais. Mantenha este documento atualizado quando houver mudança real, evitando recriar relatórios redundantes.
+Parte do histórico veio de conversas anteriores registradas no handoff e foi conferida contra os PRs e a documentação. Outros chats podem complementar fatos e prioridades. Registre data, fonte (PR, commit, teste ou decisão do proprietário), impacto, e se o item é confirmado, hipótese ou pendente. Não inclua dados pessoais. Mantenha este documento atualizado quando houver mudança real, evitando recriar relatórios redundantes.

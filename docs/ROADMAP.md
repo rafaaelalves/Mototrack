@@ -1,79 +1,64 @@
-# Roadmap de evolução do Mototrack
+# Roadmap do Mototrack
 
-**Estado:** proposta registrada em 15/11/2026; atualização de continuidade em 14/12/2026. O plano não significa que as funcionalidades estejam prontas. Consulte [estado atual](CURRENT_STATE.md), [visão do produto](PRODUCT_VISION.md) e [critérios de lançamento](RELEASE_CRITERIA.md).
+**Revisão de 14/12/2026** · [Estado verificado](CURRENT_STATE.md) · [Visão de produto](PRODUCT_VISION.md) · [Critérios de entrega](RELEASE_CRITERIA.md)
 
-## Fonte de verdade
-- Branch de integração: `develop`. `master` não contém os PRs #5 e #6, já incorporados em `develop`.
-- Projeto: **controle operacional e rentabilidade de entregas**, sem importar dados bancários pessoais do estudo `Financas_Pessoais`.
-- Princípio: preservar dados do SQLite, trabalhar em PRs pequenos e não gerar builds desnecessárias.
+**Agora**, o entregador precisa conseguir restaurar seus dados, revisar um extrato grande e confiar nos totais. **Depois**, deve conseguir encerrar um turno e entender a margem estimada. A análise por turno depende de um histórico confiável.
 
-## Fase 0 — estabilização
-- [x] Inventariar o código e registrar decisões e prioridades.
-- [x] Criar branch de trabalho baseada em `develop`.
-- [x] Propor adoção inicial de migrações explícitas, com preservação da tabela existente (neste PR; revisão e QA pendentes).
-- [ ] Verificar migrações no Android com banco novo, legado, atualizado e com versão futura.
-- [ ] Validar formato do backup integralmente antes de qualquer operação de escrita.
-- [ ] Proteger a restauração com atomicidade e confirmação clara; criar cópia de segurança pré-restauração.
-- [ ] Introduzir testes automatizados de domínio, persistência e projeção.
-- [ ] Corrigir métricas e nomenclatura do dashboard quando forem enganosas: quilometragem, lucro, melhor loja/dia, donut de categorias.
-- [ ] Planejar consolidação de `develop` em `master` apenas após QA; **não** fazer merge automaticamente.
+## Ordem das entregas
 
-## Marco de estabilização — importador Nubank (antes da Fase 1)
-- [x] Implementações propostas nos PRs #11–16: integração Fase 0, CSV da conta, revisão e deduplicação, cancelamento, sugestões de categorias, histórico/reversão e revisão inteligente com schema/backup v4.
-- [x] CI aprovado no HEAD de código em 20/11/2026 (ver CURRENT_STATE).
-- [ ] Consolidar branch cumulativa, reexecutar verificações e corrigir bloqueadores do escopo.
-- [ ] Validar Android com procedimento único, preservar dados e confirmar UX com extratos sintéticos.
-- [ ] Obter aprovação do proprietário para integração e release. Não iniciar Fase 1 antes de concluir este marco; melhorias não essenciais vão ao backlog.
-
-## Fase 1 — domínio operacional
-- [ ] Entidade `WorkShift`: plataforma, estação, veículo, data, início/fim, distância e status.
-- [ ] Entradas por turno, garantia, excedentes e número de entregas; pagamentos pendentes vs recebidos.
-- [ ] Entidade `Vehicle` com perfis FZ25, alugada ou própria, sem hardcode de valores pessoais.
-- [ ] `FuelEntry` e medição entre abastecimentos completos.
-- [ ] `MaintenanceRecord`, revisões por km/tempo e reserva distinta do desembolso real.
-- [ ] Métricas de receita bruta, margem operacional e lucro econômico **sem dupla contagem**.
-
-## Fase 2 — decisão e previsões
-- [ ] Rentabilidade por estabelecimento, região, plataforma e hora, controlando tamanho da amostra.
-- [ ] Custos da ida e volta, retorno vazio, deslocamento CLT e uso pessoal separados.
-- [ ] Projeções baseadas em turnos disponíveis/realizados e histórico, sem multiplicar receita de fins de semana por 30 dias.
-- [ ] Metas mensais com faixas conservadora/base/favorável e eventos futuros identificados.
-
-## Fase 3 — UX e acesso multiplataforma
-- [ ] Registro rápido de turno, revisão das telas e gráficos com legendas inequívocas.
-- [ ] Avaliar suporte Expo Web e extração de domínio compartilhado antes de reescrever app para PC.
-- [ ] Exportação CSV/JSON robusta; sincronização só se justificada.
-
-## Fase 4 — integrações
-- [ ] Investigar FZ Companion e telemetria da Yamaha **após** comprovar disponibilidade técnica.
-- [ ] Integrações opt-in com plataformas de entregas, apenas por interfaces e permissões adequadas.
-
-## Critérios de aceite comuns
-1. Cálculo financeiro com testes e valores monetários em centavos.
-2. Dados antigos preservados; migrações reversíveis por backup.
-3. Distância desconhecida = **desconhecida**, jamais zero implicitamente.
-4. Recebido, a receber, receita fixa e receita variável diferenciados.
-5. Funciona offline no celular; import/export sem depender de conta.
-6. Nenhum holerite, extrato, CPF ou dado pessoal real versionado.
-7. Um PR pequeno por assunto, com registro do teste executado e riscos remanescentes.
-
-## Histórico de execução — 15/11/2026
-
-Cada alteração permanece em **Draft**, separada e sem merge na `develop`. A validação automatizada não equivale a QA visual/Android.
-
-| PR | Entrega | Testes |
+| Etapa | Resultado para o entregador | Quando avançar |
 |---|---|---|
-| [#7](https://github.com/rafaaelalves/Mototrack/pull/7) | Migrações versionadas de SQLite e documentação | SQL Node + TypeScript, CI aprovado |
-| [#8](https://github.com/rafaaelalves/Mototrack/pull/8) | Backup com validação, restauração transacional e cópia de recuperação | Testes unitários + TypeScript, CI aprovado |
-| [#9](https://github.com/rafaaelalves/Mototrack/pull/9) | Gráfico de despesas completo e nomenclatura honesta de indicadores | 6 testes de agrupamento + TypeScript, CI aprovado |
-| [#10](https://github.com/rafaaelalves/Mototrack/pull/10) | Projeção limitada à receita de entregas, sem prever despesa pontual ou saldo bancário fictício | 7 testes de projeção + TypeScript, CI aprovado |
+| **0 · Em revisão** | Recuperar o banco e importar um extrato com controle sobre cada decisão | Candidato técnico aprovado, cenários críticos no Android conferidos e integração autorizada pelo proprietário |
+| **1A · Prioridade escolhida** | Fechar o turno com custos da moto, gastos específicos e margem estimada em R$, R$/h e R$/km | Explicar cada parcela, preservar o histórico, funcionar offline e evitar dupla contagem |
+| **1B · Proposta** | Conferir o que foi ganho, recebido e continua pendente | Conciliar repasses parciais ou agrupados sem duplicar entradas, inclusive entre meses |
+| **1C · Evolução desejada** | Ajustar estimativas com consumo e manutenção reais do veículo | Medições confiáveis por veículo, período e amostra visíveis, atualização consentida e sem reescrever turnos fechados |
+| **2 · Decisões** | Comparar turnos semelhantes e planejar a renda | Mostrar cobertura, amostra e incerteza. Validar as projeções em períodos já encerrados |
+| **3–4 · Exploração** | Facilitar acesso aos dados e reduzir digitação | Demonstrar demanda, viabilidade técnica, permissões e benefício antes de assumir cada integração |
 
-**Importante:** #7, #8, #9 e #10 partem independentemente de `develop` e cada um introduz seu próprio comando de teste e workflow de CI. Ao integrar, reconciliar uma única configuração de testes e conferir compatibilidade com o conjunto. Não misturar branches em massa sem revisão.
+A ordem de 1B e 1C é uma recomendação revisável. Se a maior dificuldade no uso de 1A for estimar custos, antecipar 1C. Datas de lançamento dependem das evidências de cada etapa.
 
-**Próximos passos:** verificar compatibilidade combinada; QA de banco/restauração com dados fictícios no Android; conferir o dashboard visualmente; então considerar finalização da Fase 0 e desenho das entidades da Fase 1.
+## Fase 0 · Entregar o candidato que já existe
 
+Os PRs #7–10 propuseram migração, backup, indicadores e projeção. O #11 os consolidou. Os #12–16 acrescentaram o importador em sequência e o #17 registrou a continuidade. O [mapa de PRs](CURRENT_STATE.md) separa o que foi incorporado a `develop` do que está em avaliação.
 
-## Atualização de continuidade — 14/12/2026
-Os PRs #7–16 permanecem abertos/draft. #11 integra #7–10; #12–16 formam cadeia cumulativa que chega a feat/nubank-smart-review. A documentação de handoff parte dessa cadeia; nenhum código ou status de lançamento foi alterado. O próximo trabalho é [consolidar o candidato técnico](CODEX_HANDOFF.md), não iniciar outro módulo.
+A ordem abaixo prioriza a preservação dos dados. Cada item deve produzir um conjunto pequeno de mudanças e uma prova de que o cenário passou. Os critérios detalhados ficam em [RELEASE_CRITERIA](RELEASE_CRITERIA.md).
 
-Backlog não bloqueador (avaliar em fases futuras): normalizar marcador legado de origem bancária em notes, aliases de comerciantes, conciliação de fatura/cartão/reembolso e contas explícitas, diário detalhado de alterações e acesso desktop/Web. O app financeiro generalista permanece proposta separada.
+| Ordem | Trabalho | Evidência para concluir |
+|---|---|---|
+| 0.1 | Confirmar a base cumulativa, reproduzir as falhas e registrar o estado inicial de testes, tipos, lint e dependências | Diff revisável, sem reaplicar PRs antigos. Registro dos comandos no commit em análise |
+| 0.2 | **Recuperar e preservar dados** ao migrar, restaurar v1, reimportar e gerar v4. Verificar a cópia anterior ao primeiro lote e impedir reversão de origem ambígua | Lotes íntegros nos casos puro e misto, cópia recuperável e zero alteração de manuais ou vínculos protegidos |
+| 0.3 | **Respeitar a escolha de extrato** ao classificar, lembrar regras, comparar, aprovar e desfazer | Dois lotes com a mesma loja, prévia igual ao conjunto alterado, conflito revalidado e histórico inteiro acessível |
+| 0.4 | Conferir cadastro, painel e fluxo de revisão com dados conhecidos | Distância e notas preservadas, projeção coerente, resumo e totais conciliados antes e depois da aprovação |
+| 0.5 | Fechar o candidato técnico, validar a variante isolada e realizar uma sessão Android | Evidências dos Gates A e B, identificação do APK e pendências visíveis. Gate C sob decisão do proprietário |
+
+**Primeiro trabalho de código, quando autorizado** — seguir o [brief de consolidação](CODEX_HANDOFF.md). Começar pelo ciclo “restaurar v1 → reimportar → gerar e restaurar v4”. O problema também pode impedir as cópias prévias exigidas pela aprovação, pelo cancelamento e pela reversão. Adiar novos bancos, regras universais de comerciantes, cartões e mudanças de arquitetura.
+
+## Fase 1 · Quanto sobrou pelo trabalho?
+
+### 1A · Turno e custos na mesma entrega
+
+O proprietário escolheu receber uma **primeira estimativa de margem** já no registro de turnos. O [desenho para revisão](superpowers/specs/2026-12-14-margem-por-turno-design.md) detalha as regras, lacunas e testes.
+
+- Configurar consumo em km/l, preço do litro e reserva por km. Registrar o turno, os km trabalhados, o ganho bruto e os gastos específicos.
+- Explicar a conta no fechamento e guardar as premissas usadas. Um turno de R$ 150 com R$ 12 de combustível, R$ 9 de reserva e R$ 5 de pedágio deixa **R$ 124 de margem estimada**. Um abastecimento pago aparece no caixa uma vez.
+- Medir em teste acompanhado se a pessoa consegue fechar o turno sem ajuda, identificar valores estimados e reconhecer o que falta. Anotar o tempo e os campos que geram retrabalho. Preservar a experiência offline.
+
+### 1B · Repasses e composição dos ganhos
+
+Detalhar garantia, excedentes, adicionais e entregas quando a plataforma exigir. Vincular um repasse a entradas reais, manuais ou já aprovadas no CSV. Antes de fechar o modelo, verificar como as plataformas agrupam turnos e fazem pagamentos parciais. Um pagamento de R$ 200 que cobre dois turnos de R$ 80 e R$ 120 deve acrescentar exatamente R$ 200 ao caixa, uma única vez. Desfazer o vínculo deve reabrir a conferência.
+
+### 1C · Aprender com o uso do veículo
+
+Registrar abastecimentos e manutenção por veículo próprio ou alugado. Calcular consumo entre tanques completos, lidar com abastecimentos parciais e acompanhar revisões por km ou tempo. Comparar custo observado e estimado para sugerir novos parâmetros. Exibir o intervalo usado e manter a escolha manual quando faltarem dados. Avaliar aluguel, custos fixos e lucro econômico separadamente.
+
+## Depois da Fase 1
+
+- **Fase 2.** Comparar margem por hora e km por plataforma, região, estação e faixa horária. Distinguir retorno vazio, ida e volta ao trabalho e uso pessoal. Começar com o resumo do próprio entregador. Comparações precisam de amostra e cobertura de custos suficientes. Propor metas com cenários conservador, base e favorável a partir da disponibilidade e dos turnos realizados.
+- **Fase 3.** Aprimorar atalhos a partir do tempo de registro observado. Explorar exportação CSV e acesso pelo computador com domínio compartilhado. Validar restauração e persistência em cada plataforma antes de anunciar suporte.
+- **Fase 4.** Investigar FZ Companion, telemetria e plataformas de entregas somente com interfaces permitidas, benefício demonstrável e adesão voluntária.
+
+**Fora do compromisso atual** — contas e cartões, faturas, estornos, OFX, outros bancos, sincronização, modelo comercial e aplicativo financeiro generalista. Reavaliar gestão de regras, nomes alternativos de lojas e categorias personalizadas se o uso mostrar correções repetidas. A separação dos dados pessoais permanece conforme o [ADR-001](ADR-001-data-boundaries.md).
+
+## Como manter o plano
+
+Atualizar [CURRENT_STATE](CURRENT_STATE.md) quando houver código, integração ou teste novo, com commit e origem da evidência. Registrar ali se algo foi reproduzido, relatado ou ainda precisa de teste. Atualizar este roadmap quando mudar a prioridade ou o resultado esperado. Marcar critérios em [RELEASE_CRITERIA](RELEASE_CRITERIA.md) somente com evidência da versão avaliada.
