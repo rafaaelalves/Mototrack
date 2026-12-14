@@ -346,6 +346,7 @@ export function parseBackupFile(input: unknown): BackupFile {
   const rules = file.bankImportRules.map((value, i) => parseBankRule(value, i));
   const rowIds = new Set<number>(), externalIds = new Set<string>();
   const ruleIds = new Set<number>(), ruleKeys = new Set<string>();
+  const linkedTransactions = new Set<number>();
 
   for (const row of rows) {
     const external = row.source + ":" + row.sourceId;
@@ -354,8 +355,14 @@ export function parseBackupFile(input: unknown): BackupFile {
     }
     rowIds.add(row.id);
     externalIds.add(external);
-    if (row.transactionId !== null && !ids.has(row.transactionId)) {
-      throw new Error("Movimentação aponta para transação ausente no backup.");
+    if (row.transactionId !== null) {
+      if (!ids.has(row.transactionId)) {
+        throw new Error("Movimentação aponta para transação ausente no backup.");
+      }
+      if (linkedTransactions.has(row.transactionId)) {
+        throw new Error("Há mais de uma movimentação bancária vinculada ao mesmo lançamento.");
+      }
+      linkedTransactions.add(row.transactionId);
     }
   }
   for (const rule of rules) {

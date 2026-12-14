@@ -4,10 +4,10 @@ import type {
   ImportStatus,
   NubankAccountRow,
 } from "../domain/nubankCsv";
-// Separado do parser para permitir testes Node sem resolver imports TS sem extensão.
-const NUBANK_ACCOUNT_SOURCE = "nubank-account";
 import type { ExpenseCategory, IncomeCategory } from "../domain/categories";
 import type { TransactionType } from "../domain/transaction";
+
+const NUBANK_ACCOUNT_SOURCE = "nubank-account";
 
 export type BankImportItem = {
   id: number;
@@ -39,6 +39,7 @@ export type ExistingTransactionMatch = {
   notes: string | null;
   createdAt: number;
   distanceMeters: number | null;
+  linked: number;
 };
 
 export type ReviewDecision = {
@@ -47,6 +48,7 @@ export type ReviewDecision = {
   category: ExpenseCategory | IncomeCategory | null;
   applyToSimilar: boolean;
   rememberRule: boolean;
+  allowDuplicate?: boolean;
 };
 
 type SqlConnection = Pick<SQLiteDatabase, "getFirstAsync" | "getAllAsync" | "runAsync">;
@@ -211,16 +213,16 @@ export async function getPendingCategoryGroupCore(
   rowId: number,
   scope: GroupScope,
 ): Promise<{ count: number; label: string; examples: string[] }> {
-  const item = await db.getFirstAsync<{ merchantKey: string; type: TransactionType }>(
-    "SELECT merchantKey, type FROM bank_import_rows " +
+  const item = await db.getFirstAsync<{ merchantKey: string; type: TransactionType; createdAt: number }>(
+    "SELECT merchantKey, type, createdAt FROM bank_import_rows " +
     "WHERE id=? AND source=? AND status='pending';",
     [rowId, NUBANK_ACCOUNT_SOURCE],
   );
   if (!item) throw new Error("Movimentação pendente não encontrada.");
   const where = selectionPredicate(scope, item.merchantKey);
   const conditions = "source=? AND status='pending' AND category IS NULL " +
-    "AND type=? AND " + where.clause;
-  const params = [NUBANK_ACCOUNT_SOURCE, item.type, ...where.values];
+    "AND createdAt=? AND type=? AND " + where.clause;
+  const params = [NUBANK_ACCOUNT_SOURCE, item.createdAt, item.type, ...where.values];
   const result = await db.getFirstAsync<{ total: number }>(
     "SELECT COUNT(*) AS total FROM bank_import_rows WHERE " + conditions + ";",
     params,
@@ -243,8 +245,8 @@ export async function categorizePendingGroupCore(
   category: string,
   scope: GroupScope,
 ): Promise<number> {
-  const item = await db.getFirstAsync<{ merchantKey: string; type: TransactionType }>(
-    "SELECT merchantKey, type FROM bank_import_rows " +
+  const item = await db.getFirstAsync<{ merchantKey: string; type: TransactionType; createdAt: number }>(
+    "SELECT merchantKey, type, createdAt FROM bank_import_rows " +
     "WHERE id=? AND source=? AND status='pending';",
     [rowId, NUBANK_ACCOUNT_SOURCE],
   );
@@ -253,8 +255,8 @@ export async function categorizePendingGroupCore(
   const where = selectionPredicate(scope, item.merchantKey);
   const result = await db.runAsync(
     "UPDATE bank_import_rows SET category=?, updatedAt=? WHERE source=? " +
-    "AND status='pending' AND category IS NULL AND type=? AND " + where.clause + ";",
-    [category, Date.now(), NUBANK_ACCOUNT_SOURCE, item.type, ...where.values],
+    "AND status='pending' AND category IS NULL AND createdAt=? AND type=? AND " + where.clause + ";",
+    [category, Date.now(), NUBANK_ACCOUNT_SOURCE, item.createdAt, item.type, ...where.values],
   );
   return result.changes;
 }
@@ -345,8 +347,8 @@ function validateCategory(
 export async function stageNubankRowsCore(
   db: SqlConnection,
   rows: readonly NubankAccountRow[],
-): Promise<{ created: number; repeated: number }> {
-  let created = 0, repeated = 0;
+): Promise<{ created: number; repeated: number; batchCreatedAt: number | null }> {
+  let created = 0, repeated = 0, recovered = 0;
   const mostRecent = await db.getFirstAsync<{ latest: number | null }>(
     "SELECT MAX(createdAt) AS latest FROM bank_import_batches;",
   );
@@ -375,13 +377,23 @@ export async function stageNubankRowsCore(
     }
     // Um backup JSON v1 preserva as notas das transações, mas não a fila.
     // Reencontrar o ID na nota impede duplicar importações após restaurar.
-    const restored = await db.getFirstAsync<{
+    const matches = await db.getAllAsync<{
       id: number; deletedAt: number | null; category: string | null;
+      dateISO: string; type: string; amountCents: number; linked: number;
     }>(
-      "SELECT id, deletedAt, category FROM transactions WHERE notes=? " +
-      "ORDER BY (deletedAt IS NULL) DESC, id DESC LIMIT 1;",
+      "SELECT t.id, t.deletedAt, t.category, t.dateISO, t.type, t.amountCents, " +
+      "EXISTS(SELECT 1 FROM bank_import_rows b WHERE b.transactionId=t.id) AS linked " +
+      "FROM transactions t WHERE substr(t.notes, 1, instr(t.notes || char(10), char(10)) - 1)=? LIMIT 2;",
       [provenance(row.sourceId)],
     );
+    const [restored] = matches;
+    if (restored && (matches.length !== 1 || restored.linked ||
+        restored.dateISO !== row.dateISO || restored.type !== row.type ||
+        restored.amountCents !== row.amountCents)) {
+      throw new Error("Origem legada inconclusiva. Confira os lançamentos do extrato antes de tentar novamente.");
+    }
+    if (firstDate === null || row.dateISO < firstDate) firstDate = row.dateISO;
+    if (lastDate === null || row.dateISO > lastDate) lastDate = row.dateISO;
     if (restored) {
       await db.runAsync(
         "INSERT INTO bank_import_rows (" +
@@ -396,6 +408,7 @@ export async function stageNubankRowsCore(
           restored.category, restored.id, now, now,
         ],
       );
+      recovered++;
       repeated++;
       continue;
     }
@@ -405,18 +418,16 @@ export async function stageNubankRowsCore(
       row.suggestedCategory, row.suggestedAction, now, now,
     ]);
     created++;
-    if (firstDate === null || row.dateISO < firstDate) firstDate = row.dateISO;
-    if (lastDate === null || row.dateISO > lastDate) lastDate = row.dateISO;
   }
-  if (created > 0 && firstDate && lastDate) {
+  if (firstDate && lastDate) {
     await db.runAsync(
       "INSERT INTO bank_import_batches " +
       "(createdAt, source, firstDate, lastDate, originalCount, cancelledCount, lastActivityAt) " +
       "VALUES (?, ?, ?, ?, ?, 0, ?);",
-      [now, NUBANK_ACCOUNT_SOURCE, firstDate, lastDate, created, now],
+      [now, NUBANK_ACCOUNT_SOURCE, firstDate, lastDate, created + recovered, now],
     );
   }
-  return { created, repeated };
+  return { created, repeated, batchCreatedAt: firstDate === null ? null : now };
 }
 
 export async function listBankImportItemsCore(
@@ -461,7 +472,7 @@ export async function countPendingCore(db: SqlConnection): Promise<number> {
 export async function getExistingTransactionMatchesCore(
   db: SqlConnection,
   itemId: number,
-  limit = 25,
+  limit = -1,
 ): Promise<ExistingTransactionMatch[]> {
   if (!Number.isSafeInteger(itemId) || itemId < 1) {
     throw new Error("Movimentação inválida para comparação.");
@@ -475,8 +486,9 @@ export async function getExistingTransactionMatchesCore(
   );
   if (!item) return [];
   return db.getAllAsync<ExistingTransactionMatch>(
-    "SELECT id, dateISO, type, amountCents, title, category, notes, " +
-    "createdAt, distanceMeters FROM transactions " +
+    "SELECT t.id, t.dateISO, t.type, t.amountCents, t.title, t.category, t.notes, " +
+    "t.createdAt, t.distanceMeters, EXISTS(SELECT 1 FROM bank_import_rows b " +
+    "WHERE b.transactionId=t.id) AS linked FROM transactions t " +
     "WHERE deletedAt IS NULL AND dateISO=? AND type=? AND amountCents=? " +
     "ORDER BY createdAt DESC, id DESC LIMIT ?;",
     [item.dateISO, item.type, item.amountCents, limit],
@@ -513,7 +525,7 @@ export async function reviewBankItemCore(
   if (!Number.isSafeInteger(decision.itemId) || decision.itemId < 1) {
     throw new Error("Identificador de revisão inválido.");
   }
-  const source = await db.getFirstAsync<BankImportItem>(
+  const source = await db.getFirstAsync<BankImportItem & { createdAt: number }>(
     "SELECT * FROM bank_import_rows WHERE id=? AND source=? AND status='pending';",
     [decision.itemId, NUBANK_ACCOUNT_SOURCE],
   );
@@ -547,6 +559,18 @@ export async function reviewBankItemCore(
         );
       }
     }
+  }
+
+  if (decision.allowDuplicate === false && decision.action === "import") {
+    const conflict = await db.getFirstAsync<{ found: number }>(
+      "SELECT 1 AS found FROM transactions WHERE deletedAt IS NULL " +
+      "AND dateISO=? AND type=? AND amountCents=? " +
+      "UNION ALL SELECT 1 FROM bank_import_rows WHERE source=? AND createdAt=? " +
+      "AND id<>? AND status='pending' AND dateISO=? AND type=? AND amountCents=? LIMIT 1;",
+      [source.dateISO, source.type, source.amountCents, NUBANK_ACCOUNT_SOURCE, source.createdAt,
+        source.id, source.dateISO, source.type, source.amountCents],
+    );
+    if (conflict) throw new Error("Surgiu uma possível duplicata. Confira a comparação antes de confirmar.");
   }
 
   const now = Date.now();
@@ -822,7 +846,7 @@ export async function mergeExistingBankRowCore(
   }
   const linked=await db.getFirstAsync<{total:number}>(
     "SELECT COUNT(*) AS total FROM bank_import_rows " +
-    "WHERE transactionId=? AND status IN ('imported','merged');",
+    "WHERE transactionId=?;",
     [transactionId],
   );
   if((linked?.total??0)>0)throw new Error(
@@ -860,16 +884,16 @@ export async function skipBankRowCore(
 export async function rememberCategoryGroupCore(
   db:SqlConnection,rowId:number,category:string,scope:GroupScope,
 ):Promise<{categorised:number;rules:number}> {
-  const source=await db.getFirstAsync<{merchantKey:string;type:TransactionType}>(
-    "SELECT merchantKey,type FROM bank_import_rows WHERE id=? AND source=? AND status='pending';",
+  const source=await db.getFirstAsync<{merchantKey:string;type:TransactionType;createdAt:number}>(
+    "SELECT merchantKey,type,createdAt FROM bank_import_rows WHERE id=? AND source=? AND status='pending';",
     [rowId,NUBANK_ACCOUNT_SOURCE],
   );
   if(!source || !validExplicitCategory(source.type,category))throw new Error("Categoria ou lançamento inválido.");
   const selector=selectionPredicate(scope,source.merchantKey);
-  const params=[NUBANK_ACCOUNT_SOURCE,source.type,...selector.values];
+  const params=[NUBANK_ACCOUNT_SOURCE,source.createdAt,source.type,...selector.values];
   const stores=await db.getAllAsync<{merchantKey:string}>(
     "SELECT DISTINCT merchantKey FROM bank_import_rows WHERE source=? " +
-    "AND type=? AND status='pending' AND "+selector.clause+" ORDER BY merchantKey;",
+    "AND createdAt=? AND type=? AND status='pending' AND category IS NULL AND "+selector.clause+" ORDER BY merchantKey;",
     params,
   );
   if(!stores.length)throw new Error("Grupo não encontrado.");
@@ -905,7 +929,7 @@ export async function listMergedBankRowsCore(
     "t.title AS originalTitle FROM bank_import_rows b " +
     "JOIN transactions t ON t.id=b.transactionId " +
     "WHERE b.source=? AND b.createdAt=? AND b.status='merged' " +
-    "ORDER BY b.dateISO DESC,b.id DESC LIMIT 200;",
+    "ORDER BY b.dateISO DESC,b.id DESC;",
     [NUBANK_ACCOUNT_SOURCE,createdAt],
   );
 }
@@ -937,14 +961,15 @@ export type ExcludedBankRow = {
   description:string;
   status:"ignored"|"transfer";
   resolutionReason:string|null;
+  transactionId:number|null;
 };
 export async function listExcludedBankRowsCore(
   db:SqlConnection,createdAt:number,
 ):Promise<ExcludedBankRow[]> {
   return db.getAllAsync<ExcludedBankRow>(
-    "SELECT id,dateISO,amountCents,description,status,resolutionReason FROM bank_import_rows " +
+    "SELECT id,dateISO,amountCents,description,status,resolutionReason,transactionId FROM bank_import_rows " +
     "WHERE source=? AND createdAt=? AND status IN ('ignored','transfer') " +
-    "ORDER BY dateISO DESC,id DESC LIMIT 200;",
+    "ORDER BY dateISO DESC,id DESC;",
     [NUBANK_ACCOUNT_SOURCE,createdAt],
   );
 }

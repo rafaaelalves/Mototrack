@@ -156,8 +156,8 @@ export default function Index() {
 
   const weekIncomeDiffCents =
     weekStats.incomeCents - previousWeekStats.incomeCents;
-
   const monthNetDiffCents = monthStats.netCents - previousMonthStats.netCents;
+
 
   const monthLabel = monthLabelPT({
     year: selectedYear,
@@ -197,7 +197,8 @@ export default function Index() {
 
     const [monthItems, monthPreviousItems, weekItems, weekPreviousItems] =
       await Promise.all([
-        listTransactionsByDateRange(db, monthRange.startISO, monthRange.endISO),
+        listTransactionsByDateRange(db, monthRange.startISO,
+          isCurrentMonth ? todayKey : monthRange.endISO),
         listTransactionsByDateRange(
           db,
           monthPreviousRange.startISO,
@@ -216,7 +217,7 @@ export default function Index() {
 
     setWeekTransactions(weekItems);
     setWeekPreviousTransactions(weekPreviousItems);
-  }, [db, selectedYear, selectedMonth, currentWeekRange]);
+  }, [db, selectedYear, selectedMonth, currentWeekRange, isCurrentMonth, todayKey]);
 
   const previewTransactions = useMemo(
     () => monthTransactions.slice(0, 5),
@@ -232,7 +233,6 @@ export default function Index() {
   const incomeCents = monthStats.incomeCents;
   const expenseCents = monthStats.expenseCents;
   const totalCents = monthStats.netCents;
-  const netDiffCents = monthNetDiffCents;
 
   const incomeTransactions = useMemo(
     () => monthTransactions.filter((item) => item.type === "income"),

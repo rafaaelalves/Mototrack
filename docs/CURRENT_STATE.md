@@ -79,3 +79,16 @@ No levantamento anterior à criação da branch de planejamento, o GitHub listav
 
 ## Continuidade
 Parte do histórico veio de conversas anteriores registradas no handoff e foi conferida contra os PRs e a documentação. Outros chats podem complementar fatos e prioridades. Registre data, fonte (PR, commit, teste ou decisão do proprietário), impacto, e se o item é confirmado, hipótese ou pendente. Não inclua dados pessoais. Mantenha este documento atualizado quando houver mudança real, evitando recriar relatórios redundantes.
+
+## Primeira implementação da Fase 0 · 14/12/2026
+
+A branch `fix/phase0-consolidacao` parte da documentação em `c15fab2`. O importador agora conta as linhas recuperadas no lote, recusa origens legadas ambíguas e repara metadados incompletos ao inicializar bancos v4. A correção preserva os lançamentos e o formato de backup. Validação e reversão recusam vínculos compartilhados. Configurações lista as cópias de recuperação locais e permite compartilhar ou restaurar o arquivo escolhido. Uma cópia com fila e zero lançamentos pode ser restaurada após confirmação.
+
+Classificação em grupo atua no extrato escolhido, incluindo a seleção das chaves que serão lembradas. A revisão protege contra respostas assíncronas antigas, sinaliza registros já vinculados, revalida coincidências na confirmação individual e remove os limites fixos na comparação e no histórico. O editor mantém a distância em metros e separa o marcador legado das observações. O painel usa até hoje para os indicadores do mês atual.
+
+### Evidência desta branch
+
+- Node 22.24.0 com lockfile, `npm ci`, 103 testes e TypeScript. Lint sem erros e com três avisos preexistentes em extrato, parser e gráfico.
+- Migração de amostras históricas v1, v2 e v3 para v4 repetida em SQLite, com verificação de integridade e restauração. A suíte acrescenta o ciclo v1 → CSV → v4, correção de lote existente, escopo de grupo, origem compartilhada, aprovação individual e retorno à fila pela cópia anterior.
+- A auditoria do lockfile retornou 75 alertas, incluindo três críticos em dependências transitivas de ferramentas. O npm propõe atualização maior da EAS CLI para corrigir parte dos alertas de `tar`. A compatibilidade e a correção dessas dependências continuam em avaliação.
+- O Expo resolve o pacote `com.rafah_as9.mototrack.test` no perfil isolado. A validação em aparelho ainda precisa cobrir compartilhamento e restauração da cópia específica, troca rápida de seleção, listas longas e migração com Expo SQLite.

@@ -68,7 +68,8 @@ test("backup v2 conserva pendências, regras e transações na restauração",as
   assert.equal(await countPendingCore(dest.db),1);
   assert.equal(dest.sqlite.prepare("SELECT COUNT(*) AS n FROM bank_import_rules;").get().n,1);
   const again=await atomic(dest.sqlite,()=>stageNubankRowsCore(dest.db,parseNubankAccountCsv(csv)));
-  assert.deepEqual(again,{created:0,repeated:2});
+  assert.equal(again.created, 0);
+  assert.equal(again.repeated, 2);
   assert.equal(await countPendingCore(dest.db),1);
 });
 

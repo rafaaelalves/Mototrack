@@ -75,7 +75,8 @@ test("prévia identifica somente importações próprias, não um lançamento ma
   assert.equal((await listImportBatchesCore(db))[0].reverted,2);
   assert.equal((await listImportBatchesCore(db))[0].pending,1);
   const replay=await atomic(sqlite,()=>stageNubankRowsCore(db,parseNubankAccountCsv(header+debit(1)+debit(2,"16.99"))));
-  assert.deepEqual(replay,{created:0,repeated:2});
+  assert.equal(replay.created, 0);
+  assert.equal(replay.repeated, 2);
 });
 
 test("não reverte transação que foi editada, mas pode reverter as intocadas",async t=>{

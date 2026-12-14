@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import {
@@ -10,9 +10,11 @@ import {
   ExpenseCategoryOptions, IncomeCategoryOptions,
   type ExpenseCategory, type IncomeCategory,
 } from "@/src/domain/categories";
-import type { ExistingTransactionMatch, ImportBatchSummary,
-  GroupScope, SmartBatchAnalysis, SmartReviewRow, SkipReason,
-  MergedBankRow, ExcludedBankRow } from "@/src/db/nubankImportCore";
+import {
+  brandPrefix, type ExistingTransactionMatch, type ImportBatchSummary,
+  type GroupScope, type SmartBatchAnalysis, type SmartReviewRow, type SkipReason,
+  type ImportBatchEvent, type MergedBankRow, type ExcludedBankRow,
+} from "@/src/db/nubankImportCore";
 import type { BatchReversalPreview } from "@/src/db/bankBatchRollback";
 import {
   analyzeNubankBatch, previewNubankReady, approveNubankReady,
@@ -24,7 +26,6 @@ import {
   stageNubankImport, cancelNubankPendingBatch,
   previewNubankBatchReversal, reverseNubankBatch, getNubankBatchEvents,
 } from "@/src/db/nubankImport";
-import type { ImportBatchEvent } from "@/src/db/nubankImportCore";
 import {
   saveImportRecoveryBackup, saveCancellationRecoveryBackup,
   saveReversalRecoveryBackup,
@@ -34,8 +35,26 @@ import { selectNubankAccountCsv } from "@/src/services/nubankImportFile";
 const money = (v:number) => (v/100).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 const dateBr = (iso:string) => {const [y,m,d]=iso.split("-");return d+"/"+m+"/"+y;};
 const errorText = (e:unknown) => e instanceof Error ? e.message : "Operação não concluída.";
+const categoryLabel = (key: string | null) =>
+  [...ExpenseCategoryOptions, ...IncomeCategoryOptions].find(option => option.key === key)?.label ?? "Sem categoria";
+
+const categoryOrigins = {
+  manual: "Categoria guardada",
+  rule: "Regra lembrada",
+  pattern: "Sugestão pela descrição",
+  history: "Sugestão pelo histórico",
+};
+
+const reasonLabels: Record<string, string> = {
+  duplicate_rejected: "Possível duplicata descartada",
+  not_relevant: "Movimentação não importada",
+  ignored: "Movimentação não importada",
+  transfer: "Movimentação não contabilizada",
+  own_transfer: "Entre contas próprias",
+  already_recorded_card_payment: "Fatura já contabilizada",
+  other_non_accounting: "Outro movimento sem impacto financeiro",
+};
 type Filter = "exceptions"|"ready"|"all";
-type CategoryChoice = ExpenseCategory|IncomeCategory|null;
 
 export default function NubankImport() {
   const db=useSQLiteContext();
@@ -48,7 +67,14 @@ export default function NubankImport() {
   const [filter,setFilter]=useState<Filter>("exceptions");
   const [visibleLimit,setVisibleLimit]=useState(20);
   const [category,setCategory]=useState<string|null>(null);
-  const [matches,setMatches]=useState<ExistingTransactionMatch[]>([]);
+  const [comparison,setComparison]=useState<{ rowId: number; matches: ExistingTransactionMatch[] } | null>(null);
+  const matches = comparison?.rowId === selectedId ? comparison?.matches ?? [] : [];
+  const activeBatch = useRef<number | null>(null);
+  const reloadVersion = useRef(0);
+  const groupVersion = useRef(0);
+  const eventsVersion = useRef(0);
+  const mergedVersion = useRef(0);
+  const excludedVersion = useRef(0);
   const [busy,setBusy]=useState(false);
   const [notice,setNotice]=useState("");
   const [showHistory,setShowHistory]=useState(false);
@@ -60,36 +86,57 @@ export default function NubankImport() {
   const [excludedRows,setExcludedRows]=useState<ExcludedBankRow[]>([]);
 
   const reload=useCallback(async (preferred?:number|null)=>{
-    const all=await getNubankImportBatches(db);
+    groupVersion.current++;
+    const version = ++reloadVersion.current;
+    const all = await getNubankImportBatches(db);
+    const picked = all.find(x => x.createdAt === (preferred ?? activeBatch.current)) ??
+      all.find(x => x.pending > 0) ?? all[0] ?? null;
+    const next = picked ? await analyzeNubankBatch(db, picked.createdAt) : null;
+    if (version !== reloadVersion.current) return;
+    activeBatch.current = picked?.createdAt ?? null;
     setBatches(all);
-    const picked=all.find(x=>x.createdAt===(preferred??batchId)) ??
-      all.find(x=>x.pending>0) ?? all[0] ?? null;
-    setBatchId(picked?.createdAt??null);
-    if(picked){
-      const next=await analyzeNubankBatch(db,picked.createdAt);
-      setAnalysis(next);
-      setSelectedId(old => next.items.some(x=>x.id===old)?old:null);
-    }else{
-      setAnalysis(null);setSelectedId(null);
-    }
-  },[db,batchId]);
+    setBatchId(activeBatch.current);
+    setAnalysis(next);
+    setSelectedId(old => next?.items.some(x => x.id === old) ? old : null);
+  },[db]);
 
   useFocusEffect(useCallback(()=>{
     void reload().catch(e=>Alert.alert("Falha ao abrir os extratos",errorText(e)));
+    return () => {
+      reloadVersion.current++;
+      groupVersion.current++;
+      eventsVersion.current++;
+      mergedVersion.current++;
+      excludedVersion.current++;
+    };
   },[reload]));
 
   const current=analysis?.items.find(x=>x.id===selectedId)??null;
+  const rowId = current?.id;
+  const categorySuggestion = current?.category ?? null;
+  const needsComparison = current?.status === "duplicate";
   useEffect(()=>{
-    setCategory(current?.category??null);
-    setMatches([]);
+    setCategory(categorySuggestion);
+    setComparison(null);
     setShowExcludeReasons(false);
-  },[current?.id,current?.category]);
+    if (!rowId || !needsComparison) return;
+    let active = true;
+    void getNubankPossibleDuplicates(db, rowId).then(matches => {
+      if (active) setComparison({ rowId, matches });
+    }).catch(e => {
+      if (active) Alert.alert("Comparação indisponível", errorText(e));
+    });
+    return () => { active = false; };
+  },[db, rowId, categorySuggestion, needsComparison]);
 
   async function work(task:()=>Promise<string>,refreshBatch?:number|null){
     if(busy)return;
     setBusy(true);
     try{const response=await task();await reload(refreshBatch);setNotice(response);}
-    catch(e){Alert.alert("Não foi possível concluir",errorText(e));}
+    catch(e){
+      await reload(refreshBatch).catch(() => undefined);
+      Alert.alert("Não foi possível concluir",errorText(e));
+    }
     finally{setBusy(false);}
   }
   async function chooseFile(){
@@ -99,16 +146,15 @@ export default function NubankImport() {
       const rows=await selectNubankAccountCsv();
       if(!rows)return;
       const result=await stageNubankImport(db,rows);
-      const all=await getNubankImportBatches(db);
-      setBatches(all);
-      const selected=all.find(b=>b.pending>0)??all[0];
-      if(selected){
-        setBatchId(selected.createdAt);
-        setAnalysis(await analyzeNubankBatch(db,selected.createdAt));
+      setSelectedId(null);
+      setFilter("exceptions");
+      setVisibleLimit(20);
+      if (result.batchCreatedAt === null) {
+        setNotice("Todas as movimentações deste arquivo já são conhecidas. Nenhum novo extrato foi aberto.");
+        return;
       }
-      setSelectedId(null);setFilter("exceptions");
-      setNotice(result.created+" movimentações novas; "+result.repeated+
-        " já conhecidas. Revise o resumo antes de confirmar.");
+      await reload(result.batchCreatedAt);
+      setNotice(result.created+" movimentações novas; "+result.repeated+" já conhecidas.");
     }catch(e){Alert.alert("Extrato não importado",errorText(e));}
     finally{setBusy(false);}
   }
@@ -172,14 +218,28 @@ export default function NubankImport() {
     },preview.batchCreatedAt);
   }
   async function viewEvents(id:number){
-    if(eventBatch===id){setEventBatch(null);return;}
-    try{setEvents(await getNubankBatchEvents(db,id));setEventBatch(id);}
-    catch(e){Alert.alert("Histórico indisponível",errorText(e));}
+    const version = ++eventsVersion.current;
+    if (eventBatch === id) { setEventBatch(null); return; }
+    try {
+      const rows = await getNubankBatchEvents(db, id);
+      if (version !== eventsVersion.current) return;
+      setEvents(rows);
+      setEventBatch(id);
+    } catch (e) {
+      if (version === eventsVersion.current) Alert.alert("Histórico indisponível", errorText(e));
+    }
   }
   async function showMerged(createdAt:number){
-    if(expandedMerged===createdAt){setExpandedMerged(null);return;}
-    try{setMergedRows(await getNubankMergedRows(db,createdAt));setExpandedMerged(createdAt);}
-    catch(e){Alert.alert("Falha ao listar vínculos",errorText(e));}
+    const version = ++mergedVersion.current;
+    if (expandedMerged === createdAt) { setExpandedMerged(null); return; }
+    try {
+      const rows = await getNubankMergedRows(db, createdAt);
+      if (version !== mergedVersion.current) return;
+      setMergedRows(rows);
+      setExpandedMerged(createdAt);
+    } catch (e) {
+      if (version === mergedVersion.current) Alert.alert("Falha ao listar vínculos", errorText(e));
+    }
   }
   function unmerge(row:MergedBankRow,createdAt:number){
     if(busy)return;
@@ -195,9 +255,16 @@ export default function NubankImport() {
     );
   }
   async function showExcluded(createdAt:number){
-    if(expandedExcluded===createdAt){setExpandedExcluded(null);return;}
-    try{setExcludedRows(await getNubankExcludedRows(db,createdAt));setExpandedExcluded(createdAt);}
-    catch(e){Alert.alert("Falha ao listar decisões",errorText(e));}
+    const version = ++excludedVersion.current;
+    if (expandedExcluded === createdAt) { setExpandedExcluded(null); return; }
+    try {
+      const rows = await getNubankExcludedRows(db, createdAt);
+      if (version !== excludedVersion.current) return;
+      setExcludedRows(rows);
+      setExpandedExcluded(createdAt);
+    } catch (e) {
+      if (version === excludedVersion.current) Alert.alert("Falha ao listar decisões", errorText(e));
+    }
   }
   function reopenExcluded(row:ExcludedBankRow,createdAt:number){
     if(busy)return;
@@ -213,12 +280,8 @@ export default function NubankImport() {
     );
   }
   function chooseItem(row:SmartReviewRow){
-    if(selectedId===row.id){setSelectedId(null);return;}
-    setSelectedId(row.id);
-    if(row.status==="duplicate"){
-      void getNubankPossibleDuplicates(db,row.id).then(setMatches)
-        .catch(e=>Alert.alert("Comparação indisponível",errorText(e)));
-    }
+    groupVersion.current++;
+    setSelectedId(selectedId === row.id ? null : row.id);
   }
   function categorizeOne(){
     if(!current||!category)return;
@@ -229,24 +292,28 @@ export default function NubankImport() {
   }
   function categorizeGroup(scope:GroupScope){
     if(!current||!category)return;
+    const version = ++groupVersion.current;
     const rowId=current.id,chosen=category;
     void getNubankCategoryGroup(db,rowId,scope).then(group=>{
+      if (version !== groupVersion.current) return;
       if(!group.count){Alert.alert("Nada a classificar","As movimentações do grupo já foram classificadas.");return;}
       const examples=group.examples.map(x=>x.split(":").slice(1).join(":")).join(", ");
       Alert.alert("Classificar "+group.count+" movimentações?",
         "Exemplos: "+examples+"\n\nAs categorias existentes serão preservadas. "+
         "Nenhuma transação será importada ainda.",
         [{text:"Cancelar",style:"cancel"},
-         {text:"Só neste extrato",onPress:()=>{void work(async()=>{
+         {text:"Só neste extrato",onPress:()=>{if (version !== groupVersion.current) return; void work(async()=>{
            const n=await categorizeNubankPendingGroup(db,rowId,chosen,scope);
            return n+" movimentações classificadas; nenhuma importada.";
          },analysis?.batchCreatedAt);}},
-         {text:"Lembrar nas próximas",onPress:()=>{void work(async()=>{
+         {text:"Lembrar nas próximas",onPress:()=>{if (version !== groupVersion.current) return; void work(async()=>{
            const n=await rememberNubankCategoryGroup(db,rowId,chosen,scope);
            return n.categorised+" classificadas; "+n.rules+" regra(s) salvas para sugestões futuras.";
          },analysis?.batchCreatedAt);}}],
       );
-    }).catch(e=>Alert.alert("Grupo indisponível",errorText(e)));
+    }).catch(e=>{
+      if (version === groupVersion.current) Alert.alert("Grupo indisponível",errorText(e));
+    });
   }
   function addIndividual(){
     if(!current||busy)return;
@@ -258,8 +325,12 @@ export default function NubankImport() {
       (row.status==="duplicate"?"Há outra movimentação com mesma data, tipo e valor.":""),
       [{text:"Cancelar",style:"cancel"},{text:"Importar como novo",
       onPress:()=>{void work(async()=>{
+        const currentData = await db.getFirstAsync<{ occupied: number }>(
+          "SELECT EXISTS(SELECT 1 FROM transactions) AS occupied;",
+        );
+        if (!currentData?.occupied) await saveImportRecoveryBackup(db);
         await reviewNubankImport(db,{itemId:row.id,action:"import",
-          category:chosen as ExpenseCategory|IncomeCategory,applyToSimilar:false,rememberRule:false});
+          category:chosen as ExpenseCategory|IncomeCategory,applyToSimilar:false,rememberRule:false, allowDuplicate: row.status === "duplicate"});
         setSelectedId(null);return "Movimentação adicionada como novo lançamento.";
       },analysis?.batchCreatedAt);}}],
     );
@@ -332,7 +403,7 @@ export default function NubankImport() {
               {batches.map(b=>(
                 <Pressable key={b.createdAt}
                   style={[styles.chip,batchId===b.createdAt&&styles.active]}
-                  onPress={()=>{setBatchId(b.createdAt);setSelectedId(null);setFilter("exceptions");
+                  disabled={busy} onPress={()=>{setAnalysis(null);setSelectedId(null);setFilter("exceptions");setVisibleLimit(20);
                     void reload(b.createdAt).catch(e=>Alert.alert("Erro",errorText(e)));}}>
                   <Text style={styles.chipText}>{dateBr(b.firstDate)} – {dateBr(b.lastDate)}</Text>
                 </Pressable>
@@ -381,7 +452,7 @@ export default function NubankImport() {
             <View style={styles.wrap}>
               {([["exceptions","Exceções"],["ready","Prontas"],["all","Todas"]] as const).map(([k,v])=>(
                 <Pressable key={k} style={[styles.chip,filter===k&&styles.active]}
-                  onPress={()=>{setFilter(k);setVisibleLimit(20);setSelectedId(null);}}>
+                  onPress={()=>{groupVersion.current++;setFilter(k);setVisibleLimit(20);setSelectedId(null);}}>
                   <Text style={styles.chipText}>{v}</Text>
                 </Pressable>
               ))}
@@ -393,11 +464,12 @@ export default function NubankImport() {
                   style={[styles.item,row.id===selectedId&&styles.selected]}>
                   <View style={{flex:1,gap:4}}>
                     <Text style={styles.compareTitle}>{row.description}</Text>
-                    <Text style={styles.muted}>{dateBr(row.dateISO)} · {row.category??
+                    <Text style={styles.muted}>{dateBr(row.dateISO)} · {(row.category ? categoryLabel(row.category) : null) ??
                       (row.status==="duplicate"?"Conferir duplicata":"Sem categoria")}</Text>
                     <Text style={styles.hint}>{row.status==="ready"?"Pronta para importar":
                       row.status==="duplicate"?"Possível duplicata":
-                      row.status==="category"?"Classificação pendente":"Não contabilizar?"}</Text>
+                      row.status==="category"?"Classificação pendente":"Não contabilizar?"}
+                      {row.categoryOrigin ? ` · ${categoryOrigins[row.categoryOrigin]}` : ""}</Text>
                   </View>
                   <Text style={styles.value}>{row.type==="income"?"+":"−"}{money(row.amountCents)}</Text>
                 </Pressable>
@@ -407,15 +479,18 @@ export default function NubankImport() {
                     {row.status==="duplicate"?(
                       <>
                         <Text style={styles.muted}>
-                          {row.existingCount} lançamento(s) com a mesma data, tipo e valor. Compare e decida.
+                          {row.existingCount > 0
+                            ? `${row.existingCount} lançamento(s) do Mototrack com a mesma data, tipo e valor.`
+                            : "Outra movimentação deste extrato tem a mesma data, tipo e valor."}
                         </Text>
                         {matches.map(tx=>(
                           <View key={tx.id} style={styles.compare}>
                             <Text style={styles.compareTitle}>No Mototrack: {tx.title}</Text>
-                            <Text style={styles.muted}>{dateBr(tx.dateISO)} · {money(tx.amountCents)} · Categoria: {tx.category??"Nenhuma"}</Text>
+                            <Text style={styles.muted}>{dateBr(tx.dateISO)} · {money(tx.amountCents)} · {categoryLabel(tx.category)}{tx.distanceMeters === null ? "" : ` · ${tx.distanceMeters / 1000} km`}</Text>
+                            {tx.linked ? <Text style={styles.muted}>Já vinculado a outra movimentação bancária.</Text> :
                             <Pressable style={styles.action} disabled={busy} onPress={()=>mergeWith(tx)}>
-                              <Text style={styles.actionText}>Mesclar com este · sem nova despesa</Text>
-                            </Pressable>
+                              <Text style={styles.actionText}>Mesclar com este registro</Text>
+                            </Pressable>}
                           </View>
                         ))}
                       </>
@@ -461,7 +536,7 @@ export default function NubankImport() {
                         <Text style={styles.actionText}>Classificar semelhantes</Text>
                       </Pressable>
                     </View>
-                    {row.merchantKey.startsWith("DEBIT:")?(
+                    {brandPrefix(row.merchantKey) !== null?(
                       <Pressable style={styles.action} disabled={busy||!category}
                         onPress={()=>categorizeGroup("brand")}>
                         <Text style={styles.actionText}>Classificar variações do estabelecimento</Text>
@@ -545,12 +620,13 @@ export default function NubankImport() {
                       <View key={row.id} style={styles.compare}>
                         <Text style={styles.compareTitle}>{row.description}</Text>
                         <Text style={styles.muted}>
-                          {dateBr(row.dateISO)} · {money(row.amountCents)} · {row.resolutionReason??row.status}
+                          {dateBr(row.dateISO)} · {money(row.amountCents)} · {reasonLabels[row.resolutionReason ?? row.status] ?? "Decisão anterior"}
                         </Text>
+                        {row.transactionId !== null ? <Text style={styles.muted}>Lançamento inativo preservado no histórico.</Text> :
                         <Pressable style={styles.action} disabled={busy}
                           onPress={()=>reopenExcluded(row,batch.createdAt)}>
                           <Text style={styles.actionText}>Voltar à revisão</Text>
-                        </Pressable>
+                        </Pressable>}
                       </View>
                     )):null}
                   </>

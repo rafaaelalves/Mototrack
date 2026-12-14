@@ -26,6 +26,9 @@ export async function getTransactionBankOrigin(
 
 /** Compatibilidade de backups antigos: não exibir metadados técnicos como notas. */
 export function visibleTransactionNotes(notes: string | null): string | null {
-  if (notes?.startsWith("mototrack:nubank-account:")) return null;
+  if (notes?.startsWith("mototrack:nubank-account:")) {
+    const end = notes.indexOf("\n");
+    return end < 0 ? null : notes.slice(end + 1) || null;
+  }
   return notes;
 }

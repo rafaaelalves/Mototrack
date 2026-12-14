@@ -4,6 +4,7 @@ import * as Sharing from "expo-sharing";
 import type { SQLiteDatabase } from "expo-sqlite";
 import { Alert } from "react-native";
 import { applyBackup, buildBackup, type BackupFile } from "../db/backup";
+import { assertCanReplaceBackup } from "../db/restoreCore";
 import { parseBackupFile } from "../domain/backupValidation";
 
 const MAX_IMPORT_BYTES = 25 * 1024 * 1024;
@@ -85,6 +86,26 @@ function readableDate(timestamp: number): string {
   return new Date(timestamp).toLocaleString("pt-BR");
 }
 
+export function listRecoveryBackups(): File[] {
+  const dir = new Directory(Paths.document, "backups");
+  if (!dir.exists) return [];
+  return dir.list().filter((entry): entry is File =>
+    entry instanceof File && /^mototrack-antes-de-.+\.json$/.test(entry.name),
+  ).sort((a, b) => (b.modificationTime ?? 0) - (a.modificationTime ?? 0));
+}
+
+export async function shareRecoveryBackup(file: File) {
+  try {
+    if (!await Sharing.isAvailableAsync()) throw new Error("Compartilhamento indisponível neste dispositivo.");
+    await Sharing.shareAsync(file.uri, {
+      mimeType: "application/json",
+      dialogTitle: "Compartilhar cópia de recuperação",
+    });
+  } catch (error) {
+    Alert.alert("Cópia não compartilhada", errorMessage(error));
+  }
+}
+
 export async function importBackupFromFile(db: SQLiteDatabase) {
   try {
     const selected = await DocumentPicker.getDocumentAsync({
@@ -92,14 +113,16 @@ export async function importBackupFromFile(db: SQLiteDatabase) {
       copyToCacheDirectory: true,
     });
     if (selected.canceled) return;
-
     const asset = selected.assets?.[0];
-    if (!asset?.uri) {
-      Alert.alert("Arquivo inválido", "Não foi possível ler o arquivo selecionado.");
-      return;
-    }
+    if (!asset?.uri) throw new Error("Não foi possível ler o arquivo selecionado.");
+    await restoreBackupFile(db, new File(asset.uri));
+  } catch (error) {
+    Alert.alert("Backup rejeitado", errorMessage(error));
+  }
+}
 
-    const file = new File(asset.uri);
+export async function restoreBackupFile(db: SQLiteDatabase, file: File) {
+  try {
     if (file.size > MAX_IMPORT_BYTES) {
       throw new Error("Arquivo muito grande para importação segura.");
     }
@@ -113,16 +136,11 @@ export async function importBackupFromFile(db: SQLiteDatabase) {
 
     // Validação completa de todos os registros antes de abrir confirmação.
     const backup = parseBackupFile(parsed);
+    await assertCanReplaceBackup(db, backup);
     const current = await db.getFirstAsync<{ count: number }>(
       "SELECT COUNT(*) AS count FROM transactions;",
     );
     const currentCount = current?.count ?? 0;
-
-    if (backup.transactions.length === 0 && currentCount > 0) {
-      throw new Error(
-        "O arquivo está vazio. Para proteger seus lançamentos, não é possível usá-lo para apagar o banco.",
-      );
-    }
 
     Alert.alert(
       "Confirmar restauração",

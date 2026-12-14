@@ -46,8 +46,6 @@ export async function migrateDatabase(db: SQLiteDatabase): Promise<void> {
     );
   }
 
-  if (version.user_version === DATABASE_VERSION) return;
-
   // Chamado pelo SQLiteProvider.onInit, antes da renderização dos consumidores.
   // Versão do schema e alterações devem ser confirmadas no mesmo commit SQL.
   await db.withTransactionAsync(async () => {
@@ -228,5 +226,33 @@ export async function migrateDatabase(db: SQLiteDatabase): Promise<void> {
         PRAGMA user_version = 4;
       `);
     }
+
+    // Builds anteriores podiam gravar linhas recuperadas de v1 sem incluir
+    // essas linhas no lote. Reconstituir apenas metadados, inclusive em v4.
+    await db.execAsync(`
+      INSERT INTO bank_import_batches (
+        createdAt, source, firstDate, lastDate, originalCount, cancelledCount, lastActivityAt
+      )
+      SELECT r.createdAt, r.source, MIN(r.dateISO), MAX(r.dateISO), COUNT(*), 0, MAX(r.updatedAt)
+      FROM bank_import_rows r
+      WHERE NOT EXISTS (
+        SELECT 1 FROM bank_import_batches b WHERE b.createdAt = r.createdAt
+      )
+      GROUP BY r.createdAt, r.source;
+
+      UPDATE bank_import_batches AS b
+      SET firstDate = MIN(b.firstDate, stats.firstDate),
+          lastDate = MAX(b.lastDate, stats.lastDate),
+          originalCount = MAX(b.originalCount, stats.rowCount + b.cancelledCount),
+          lastActivityAt = MAX(b.lastActivityAt, stats.lastActivityAt)
+      FROM (
+        SELECT createdAt, source, MIN(dateISO) AS firstDate, MAX(dateISO) AS lastDate,
+               COUNT(*) AS rowCount, MAX(updatedAt) AS lastActivityAt
+        FROM bank_import_rows GROUP BY createdAt, source
+      ) AS stats
+      WHERE stats.createdAt = b.createdAt AND stats.source = b.source
+        AND (b.firstDate > stats.firstDate OR b.lastDate < stats.lastDate
+             OR b.originalCount < stats.rowCount + b.cancelledCount);
+    `);
   });
 }

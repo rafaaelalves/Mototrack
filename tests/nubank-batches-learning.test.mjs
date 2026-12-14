@@ -101,7 +101,8 @@ test("abandonar lote descarta apenas pendentes e preserva aprovados e regras",as
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM transactions WHERE deletedAt IS NULL").get().n,1);
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM bank_import_rules").get().n,1);
   const restaged=await atomic(sqlite,()=>stageNubankRowsCore(db,parseNubankAccountCsv(hdr+row(1)+row(2,"OXXO CAMBUI")+row(3)+row(4,"VILA SUPERMERCADOS CAM")+row(5,"CLARO"))));
-  assert.deepEqual(restaged,{created:4,repeated:1});
+  assert.equal(restaged.created, 4);
+  assert.equal(restaged.repeated, 1);
   await assert.rejects(()=>cancelPendingBatchCore(db,-1),/Lote de importação inválido/);
 });
 

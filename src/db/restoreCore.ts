@@ -37,27 +37,30 @@ const INSERT_BANK_EVENT =
   "(id, source, batchCreatedAt, action, affectedCount, occurredAt) " +
   "VALUES (?, ?, ?, ?, ?, ?);";
 
+export async function assertCanReplaceBackup(
+  connection: RestoreConnection,
+  data: BackupFile,
+): Promise<void> {
+  if (data.transactions.length || data.bankImportRows.length || data.bankImportRules.length ||
+      data.bankImportBatches.length || data.bankImportEvents.length) return;
+
+  const existing = await connection.getFirstAsync<{ occupied: number }>(`
+    SELECT EXISTS(SELECT 1 FROM transactions)
+      OR EXISTS(SELECT 1 FROM bank_import_rows)
+      OR EXISTS(SELECT 1 FROM bank_import_rules)
+      OR EXISTS(SELECT 1 FROM bank_import_batches)
+      OR EXISTS(SELECT 1 FROM bank_import_batch_events) AS occupied;
+  `);
+  if (existing?.occupied) {
+    throw new Error("O backup está vazio e não pode substituir um banco com dados.");
+  }
+}
+
 export async function replaceTransactions(
   connection: RestoreConnection,
   data: BackupFile,
 ): Promise<void> {
-  const existing = await connection.getFirstAsync<{ count: number }>(
-    "SELECT COUNT(*) AS count FROM transactions;",
-  );
-
-  const pending = await connection.getFirstAsync<{ count: number }>(
-    "SELECT COUNT(*) AS count FROM bank_import_rows;",
-  );
-  const history = await connection.getFirstAsync<{ count: number }>(
-    "SELECT COUNT(*) AS count FROM bank_import_batches;",
-  );
-  if (data.transactions.length === 0 && data.bankImportRows.length === 0 &&
-      data.bankImportBatches.length === 0 &&
-      ((existing?.count ?? 0) > 0 || (pending?.count ?? 0) > 0 || (history?.count ?? 0) > 0)) {
-    throw new Error(
-      "O backup está vazio e não pode substituir um banco com dados.",
-    );
-  }
+  await assertCanReplaceBackup(connection, data);
 
   // Todos os objetos foram validados ANTES desta transação.
   // As tabelas de estágio referenciam os IDs das transações.
