@@ -24,7 +24,7 @@
 Ambiente existente: Node 22 (CI), Expo SDK 54, React Native, TypeScript e SQLite. Use lockfile.
 - npm ci
 - npm run test:unit
-- npx tsc --noEmit
+- npm run typecheck
 - npm run lint (registre baseline e falhas; não esconda regressões)
-- Verifique configuração Expo/EAS e, quando viável, exportação/bundle ou build de teste. Consulte os documentos de QA.
+- Para candidatas, siga docs/QA_BUILD_ANDROID_NUBANK.md. Exija Expo Doctor, expo install --check, auditorias, bundle e prebuild Android isolado em checkout descartável com verificação do applicationId. Não solicite build remota sem autorização.
 - Não invente cobertura do Android a partir do SQLite/Node. Diferencie falhas do ambiente, defeitos do código e verificações não executadas.

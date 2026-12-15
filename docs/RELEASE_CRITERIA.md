@@ -9,7 +9,7 @@ Na próxima tarefa de desenvolvimento, reproduzir cada falha em uma base sintét
 ### 0.1 · Base e qualidade
 
 - [ ] Verificar a cadeia de #7–17 descrita no [estado atual](CURRENT_STATE.md), a ponta da documentação e o diff contra `develop`. Preservar as branches existentes. Descrever o que já está contido no candidato.
-- [ ] Rodar `npm ci`, `npm run test:unit`, `npx tsc --noEmit` e `npm run lint` com Node 22. Registrar versão, saída e falhas. Confirmar se o workflow cobre a nova branch ou a base do PR. Documentar qualquer impedimento ambiental e o que falta executar.
+- [ ] Rodar `npm ci`, `npm run test:unit`, `npm run typecheck` e `npm run lint` com Node 22. Registrar versão, saída e falhas. Confirmar se o workflow cobre a nova branch ou a base do PR. Documentar qualquer impedimento ambiental e o que falta executar.
 - [ ] Reavaliar dependências e o alcance de alertas em execução e build. Tratar os riscos que bloqueiam a entrega mantendo a compatibilidade com Expo. A contagem de novembro é histórica. Evitar atualização forçada em massa.
 
 ### 0.2 · Preservação e recuperação
@@ -33,7 +33,7 @@ Na próxima tarefa de desenvolvimento, reproduzir cada falha em uma base sintét
 
 - [ ] Conferir a soma das categorias, incluindo as menores e os lançamentos sem categoria, no mês atual e no encerrado. Somente entregas alimentam a tendência. Salário, receitas únicas e gastos pontuais ficam pelos valores registrados. Usar o mesmo corte para receita realizada e média no painel e no gráfico, inclusive com data futura. Não inferir lucro por km com distância ausente.
 - [ ] Editar apenas o título de uma entrada de 23.456 m e preservar os 23.456 m. Em uma importada, preservar a origem e as notas pessoais sem transformar o identificador técnico em campo de edição. A edição deve impedir reversão automática.
-- [ ] Conferir [Expo, EAS e isolamento](QA_BUILD_ANDROID_NUBANK.md), validar o bundle quando viável e registrar o que foi executado. Resolver falhas bloqueadoras ao alcance do ambiente. Manter visíveis impedimentos externos e qualquer evidência ainda necessária.
+- [ ] Conferir [Expo, EAS e isolamento](QA_BUILD_ANDROID_NUBANK.md), exigir na CI do commit instalação limpa, SDK alinhado, Doctor sem falhas, rotas regeneradas, tipos, testes, lint, auditorias completa e sem devDependencies, bundle e prebuild Android sem instalação. Conferir o ID de teste no Expo e no Gradle. Bloquear alertas críticos e avaliar individualmente os altos antes de promover a candidata. Registrar a evidência e os riscos residuais. Resolver falhas bloqueadoras ao alcance do ambiente. Manter visíveis impedimentos externos e qualquer evidência ainda necessária.
 
 ## Gate B
 

@@ -6,13 +6,16 @@
   "build": {
     "development": {
       "developmentClient": true,
-      "distribution": "internal"
+      "distribution": "internal",
+      "node": "22.24.0"
     },
     "preview": {
-      "distribution": "internal"
+      "distribution": "internal",
+      "node": "22.24.0"
     },
     "production": {
-      "autoIncrement": true
+      "autoIncrement": true,
+      "node": "22.24.0"
     },
     "preview-test": {
       "distribution": "internal",
@@ -21,7 +24,8 @@
       },
       "env": {
         "APP_VARIANT": "testing"
-      }
+      },
+      "node": "22.24.0"
     }
   },
   "submit": {
