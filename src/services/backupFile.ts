@@ -160,21 +160,23 @@ export async function restoreBackupFile(db: SQLiteDatabase, file: File) {
     // Conferir o tamanho normalizado antes de substituir a base.
     checkedJson(backup);
     await assertCanReplaceBackup(db, backup);
-    const current = await db.getFirstAsync<{ count: number; shifts: number; vehicles: number }>(
+    const current = await db.getFirstAsync<{ count: number; shifts: number; vehicles: number; payments: number }>(
       `SELECT COUNT(*) AS count, (SELECT COUNT(*) FROM work_shifts) AS shifts,
+        (SELECT COUNT(*) FROM shift_payments) AS payments,
         (SELECT COUNT(*) FROM vehicles) AS vehicles FROM transactions;`,
     );
     const warnings = [
       backup.version === 1 && "A versão 1 não contém fila, regras ou histórico bancário.",
       backup.version === 2 && "A versão 2 não contém histórico de cancelamentos e reversões.",
       backup.version < 5 && "Esta versão não contém veículos ou turnos. Os atuais serão removidos.",
+      backup.version < 6 && "Esta versão não contém vínculos de repasse. Os vínculos atuais serão removidos.",
     ].filter(Boolean);
 
     Alert.alert(
       "Confirmar restauração",
       [
-        `Backup de ${readableDate(backup.exportedAt)} com ${backup.transactions.length} lançamentos, ${backup.bankImportRows.length} movimentações de extrato, ${backup.bankImportRules.length} regras, ${backup.shiftData.vehicles.length} veículos e ${backup.shiftData.shifts.length} turnos.`,
-        `Todos os dados atuais serão substituídos, incluindo ${current?.count ?? 0} lançamentos (incluindo excluídos), ${current?.vehicles ?? 0} veículos e ${current?.shifts ?? 0} turnos com suas revisões.`,
+        `Backup de ${readableDate(backup.exportedAt)} com ${backup.transactions.length} lançamentos, ${backup.bankImportRows.length} movimentações de extrato, ${backup.bankImportRules.length} regras, ${backup.shiftData.vehicles.length} veículos, ${backup.shiftData.shifts.length} turnos e ${backup.payments.length} vínculos de repasse.`,
+        `A restauração substituirá todos os dados atuais, inclusive ${current?.count ?? 0} lançamentos (ativos e excluídos), ${current?.vehicles ?? 0} veículos, ${current?.shifts ?? 0} turnos com suas revisões e ${current?.payments ?? 0} vínculos de repasse.`,
         ...warnings,
         "Uma cópia local de recuperação será salva e verificada antes da substituição. Deseja continuar?",
       ].join("\n\n"),

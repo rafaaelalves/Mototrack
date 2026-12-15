@@ -5,6 +5,7 @@ import {
   type BankImportBatchBackup, type BankImportEventBackup,
 } from "../domain/backupValidation.ts";
 import type { Transaction } from "../domain/transaction";
+import { readPayments } from "./payments.ts";
 import { readShiftData, replaceShiftData } from "./shifts.ts";
 
 // Inclui lançamentos excluídos logicamente para preservar o banco completo.
@@ -28,7 +29,8 @@ export async function readBackup(db: SQLiteDatabase): Promise<BackupFile> {
   );
 
   return parseBackupFile({
-    version: 5,
+    version: 6,
+    payments: await readPayments(db),
     shiftData: await readShiftData(db),
     exportedAt: Date.now(),
     transactions: rows,
@@ -92,6 +94,7 @@ export async function assertCanReplaceBackup(
       OR EXISTS(SELECT 1 FROM vehicles)
       OR EXISTS(SELECT 1 FROM work_shifts)
       OR EXISTS(SELECT 1 FROM shift_revisions)
+      OR EXISTS(SELECT 1 FROM shift_payments)
       OR EXISTS(SELECT 1 FROM shift_links) AS occupied;
   `);
   if (existing?.occupied) {
@@ -106,6 +109,7 @@ export async function replaceTransactions(
   const data = parseBackupFile(input);
   await assertCanReplaceBackup(connection, data);
 
+  await connection.runAsync("DELETE FROM shift_payments;");
   await connection.runAsync("DELETE FROM shift_links;");
   await connection.runAsync("DELETE FROM shift_revisions;");
   await connection.runAsync("DELETE FROM work_shifts;");
@@ -168,4 +172,10 @@ export async function replaceTransactions(
     );
   }
   await replaceShiftData(connection, data.shiftData);
+  for (const payment of data.payments) {
+    await connection.runAsync(
+      "INSERT INTO shift_payments (shiftId, transactionId, amountCents) VALUES (?, ?, ?);",
+      [payment.shiftId, payment.transactionId, payment.amountCents],
+    );
+  }
 }

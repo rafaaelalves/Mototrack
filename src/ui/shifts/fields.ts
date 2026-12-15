@@ -29,3 +29,17 @@ export function localDay(date: Date) {
     .map((v) => String(v).padStart(2, "0"))
     .join("-");
 }
+
+export function detailedGain(base: string, extra: string, bonus: string) {
+  if (![base, extra, bonus].some((x) => x.trim()))
+    return { grossCents: null, grossBreakdown: undefined };
+  const grossBreakdown = {
+    baseCents: units(base, 2, "Base", 1e12) ?? 0,
+    extraCents: units(extra, 2, "Excedentes", 1e12) ?? 0,
+    bonusCents: units(bonus, 2, "Adicionais", 1e12) ?? 0,
+  };
+  const { baseCents, extraCents, bonusCents } = grossBreakdown;
+  const grossCents = baseCents + extraCents + bonusCents;
+  if (grossCents > 1e12) throw Error("Ganho acima do limite.");
+  return { grossCents, grossBreakdown };
+}

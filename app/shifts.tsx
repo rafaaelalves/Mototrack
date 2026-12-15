@@ -10,12 +10,21 @@ import {
   type WorkShift,
   type Vehicle,
 } from "@/src/domain/shifts";
-import { decimal, localDay, units } from "@/src/ui/shifts/fields";
+import { decimal, detailedGain, localDay, units } from "@/src/ui/shifts/fields";
 import { Costs } from "@/src/ui/shifts/Costs";
 import DateTimePicker from "@react-native-community/datetimepicker";
-import { useRouter } from "expo-router";
+import { readPayments } from "@/src/db/payments";
+import { getTransactionById } from "@/src/db/transactions";
+import {
+  deliveryReceipts,
+  paidFor,
+  usedFrom,
+  type Receipt,
+  type Payment,
+} from "@/src/domain/payments";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   Alert,
   BackHandler,
@@ -31,7 +40,14 @@ import {
 import { KeyboardAwareScrollView } from "react-native-keyboard-aware-scroll-view";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-type Data = Awaited<ReturnType<typeof loadShifts>>;
+type Data = Awaited<ReturnType<typeof loadShifts>> & {
+  payments: Payment[];
+  receipt?: Receipt | null;
+};
+function available(data: Data) {
+  const t = data.receipt;
+  return t ? t.amountCents - usedFrom(data.payments, t.id) : 0;
+}
 type Page =
   | { kind: "home" }
   | { kind: "vehicle"; vehicle: Vehicle }
@@ -156,8 +172,27 @@ function RatesForm({
   value: Inputs;
   set: (v: Inputs) => void;
 }) {
+  const [help, toggle] = useState(false);
   return (
     <>
+      <Button
+        label={help ? "Ocultar exemplos" : "Como descobrir estes valores?"}
+        press={() => toggle(!help)}
+      />
+      {help && (
+        <View style={{ gap: 8 }}>
+          <Text style={s.body}>
+            Encha o tanque e zere o parcial. Ao completar de novo, divida os km
+            pelos litros que entraram. Por exemplo, 240 km com 8 litros dão 30
+            km/l.
+          </Text>
+          <Text style={s.body}>
+            Use o preço por litro da bomba. Para estimar a reserva, divida o
+            custo previsto pela distância entre manutenções. R$ 300 a cada 3.000
+            km dão R$ 0,10/km.
+          </Text>
+        </View>
+      )}
       <Field
         label="Consumo médio (km/l)"
         value={value.consumption}
@@ -174,10 +209,13 @@ function RatesForm({
         set={(reserve) => set({ ...value, reserve })}
       />
       <Text style={s.body}>
-        Dividimos os km pelo consumo e multiplicamos pelo preço. A reserva é uma
-        previsão por km. Digite 0 para ficar sem reserva ou deixe em branco se
-        ainda não souber.
+        Deixe em branco o que ainda não souber. Se preferir estimar a margem sem
+        reserva, escolha zero.
       </Text>
+      <Button
+        label={value.reserve === "0" ? "✓ Sem reserva" : "Usar zero de reserva"}
+        press={() => set({ ...value, reserve: "0" })}
+      />
     </>
   );
 }
@@ -326,6 +364,13 @@ function Summary({
           <Text style={s.bold}>{money(v)}</Text>
         </View>
       ))}
+      {shift.grossBreakdown && (
+        <Text style={s.body}>
+          Base {money(shift.grossBreakdown.baseCents)} · Excedentes{" "}
+          {money(shift.grossBreakdown.extraCents)} · Adicionais{" "}
+          {money(shift.grossBreakdown.bonusCents)}
+        </Text>
+      )}
       {shift.distanceMeters === 0 && (
         <Text style={s.body}>Sem margem por km para distância zero.</Text>
       )}
@@ -352,7 +397,7 @@ function Editor({
   shift: WorkShift;
   existing: boolean;
   data: Data;
-  save: (v: WorkShift) => void;
+  save: (v: WorkShift, confer?: boolean, amount?: number) => void;
   scroll: (y: number) => void;
   remove: () => void;
 }) {
@@ -362,6 +407,18 @@ function Editor({
     [gross, setGross] = useState(decimal(shift.grossCents, 2)),
     [count, setCount] = useState(decimal(shift.deliveries, 0)),
     [editing, setEditing] = useState(false);
+  const [detailed, detail] = useState(!!shift.grossBreakdown);
+  const [base, setBase] = useState(
+    decimal(shift.grossBreakdown?.baseCents ?? null, 2),
+  );
+  const [extra, setExtra] = useState(
+    decimal(shift.grossBreakdown?.extraCents ?? null, 2),
+  );
+  const [bonus, setBonus] = useState(
+    decimal(shift.grossBreakdown?.bonusCents ?? null, 2),
+  );
+  const [amount, setAmount] = useState(decimal(available(data), 2));
+  const [link, setLink] = useState(0);
   const [showHistory, toggleHistory] = useState(false);
   const [proposal, preview] = useState<WorkShift | null>(null);
   const destination = useRef<Section | null>(null);
@@ -388,11 +445,26 @@ function Editor({
         );
       if (needsReview(v, data.expenses))
         throw Error("Revise os gastos alterados antes de continuar.");
+      const { grossCents, grossBreakdown } = detailed
+        ? detailedGain(base, extra, bonus)
+        : {
+            grossCents: units(gross, 2, "Ganho", 1e12),
+            grossBreakdown: undefined,
+          };
+      if (data.receipt) {
+        const n = units(amount, 2, "Repasse", 1e12);
+        if (!n || n > available(data) || n > (grossCents ?? 0))
+          throw Error(
+            "Informe uma parcela positiva até o menor valor entre o ganho e o saldo da entrada.",
+          );
+        setLink(n);
+      }
       const next = {
         ...v,
         vehicle: withRates(v.vehicle, r),
         distanceMeters: units(km, 3, "Total de km"),
-        grossCents: units(gross, 2, "Ganho", 1e12),
+        grossCents,
+        grossBreakdown,
         deliveries: units(count, 0, "Total de entregas", 1e6),
         station: v.station.trim(),
         platform: v.platform.trim(),
@@ -408,17 +480,31 @@ function Editor({
     return (
       <>
         <Summary shift={proposal} previous={existing ? shift : undefined} />
+        {data.receipt && (
+          <Text style={s.notice}>
+            Vincular {money(link)} de {data.receipt.title} · Falta receber{" "}
+            {money(proposal.grossCents! - link)}
+          </Text>
+        )}
         <Button
           primary
           label={
-            proposal.endAt === null
-              ? "Salvar em andamento"
-              : existing && shift.endAt !== null
-                ? "Confirmar correção"
-                : "Confirmar fechamento"
+            data.receipt
+              ? "Salvar turno e vincular"
+              : proposal.endAt === null
+                ? "Salvar em andamento"
+                : existing && shift.endAt !== null
+                  ? "Confirmar correção"
+                  : "Confirmar fechamento"
           }
-          press={() => save(proposal)}
+          press={() => save(proposal, false, link)}
         />
+        {!data.receipt && proposal.endAt !== null && !!proposal.grossCents && (
+          <Button
+            label="Salvar e conferir recebimentos"
+            press={() => save(proposal, true)}
+          />
+        )}
         <Button
           label={
             calculateShift(proposal).missing.length
@@ -438,6 +524,12 @@ function Editor({
         <Text style={s.title}>
           {v.vehicle.name} · {v.endAt === null ? "Em andamento" : "Fechamento"}
         </Text>
+        {data.receipt && (
+          <Text style={s.notice}>
+            Entrada de {day(data.receipt.dateISO)} · Ajuste o início e o fim
+            para quando trabalhou.
+          </Text>
+        )}
         {existing && needsReview(shift, data.expenses) && (
           <Text style={s.notice}>
             Revisar gasto · O cálculo salvo permanece até você confirmar a
@@ -514,7 +606,45 @@ function Editor({
           Inclua ida, volta e retorno vazio a trabalho. Exclua trajetos pessoais
           e de outro emprego.
         </Text>
-        <Field label="Ganho bruto (R$)" value={gross} set={setGross} />
+        {data.receipt && (
+          <>
+            <Text style={s.notice}>
+              {data.receipt.title} · Disponível {money(available(data))}
+            </Text>
+            <Field
+              label="Valor desta entrada para o turno (R$)"
+              value={amount}
+              set={setAmount}
+            />
+          </>
+        )}
+        {detailed ? (
+          <>
+            <Field label="Base ou garantia (R$)" value={base} set={setBase} />
+            <Field label="Excedentes (R$)" value={extra} set={setExtra} />
+            <Field label="Adicionais (R$)" value={bonus} set={setBonus} />
+            <Text style={s.body}>A prévia soma apenas estas parcelas.</Text>
+          </>
+        ) : (
+          <Field label="Ganho bruto (R$)" value={gross} set={setGross} />
+        )}
+        <Button
+          label={detailed ? "Usar valor único" : "Detalhar ganho"}
+          press={() => {
+            try {
+              const sum = detailedGain(base, extra, bonus).grossCents;
+              if (detailed) setGross(decimal(sum, 2));
+              else if (sum !== units(gross, 2, "Ganho", 1e12)) {
+                setBase(gross);
+                setExtra("");
+                setBonus("");
+              }
+              detail(!detailed);
+            } catch (e) {
+              warn(e);
+            }
+          }}
+        />
         <Text style={s.body}>
           Inclua garantia e adicionais uma vez. Exclua salário e avulsos. Use 0
           se não ganhou nada.
@@ -596,7 +726,7 @@ function Editor({
           press={() =>
             Alert.alert(
               "Excluir turno e versões anteriores?",
-              "Os gastos vinculados ficarão livres. Os lançamentos do extrato serão mantidos.",
+              "Os gastos e repasses vinculados ficarão livres. Os lançamentos do extrato serão mantidos.",
               [
                 { text: "Cancelar" },
                 { text: "Excluir", style: "destructive", onPress: remove },
@@ -617,16 +747,38 @@ function Home({
   open: (p: Page) => void;
   start: (v: WorkShift) => void;
 }) {
+  const router = useRouter();
+  const receipt = data.receipt;
   const active = data.shifts.find((x) => x.endAt === null);
   const [selectedId, select] = useState(data.vehicles[0]?.id);
   const selected =
     data.vehicles.find((x) => x.id === selectedId) ?? data.vehicles[0];
   const [limit, more] = useState(15);
+  if (receipt !== undefined && !available(data))
+    return (
+      <Text style={s.notice}>
+        Entrada indisponível ou já vinculada por inteiro. Volte para conferir os
+        repasses.
+      </Text>
+    );
   const edit = (shift: WorkShift) =>
     open({ kind: "shift", shift, existing: true });
   return (
     <>
-      {active && (
+      {receipt && (
+        <View style={s.card}>
+          <Text style={s.title}>
+            {receipt.title} · {day(receipt.dateISO)}
+          </Text>
+          <Text style={s.notice}>
+            Disponível para vincular · {money(available(data))}
+          </Text>
+          <Text style={s.body}>
+            A entrada já está salva. Você pode voltar sem criar o turno.
+          </Text>
+        </View>
+      )}
+      {!receipt && active && (
         <View style={s.card}>
           <Text style={s.notice}>EM ANDAMENTO</Text>
           <Text style={s.title}>{active.vehicle.name}</Text>
@@ -655,7 +807,7 @@ function Home({
                 />
               ))}
             </View>
-            {!active && (
+            {!receipt && !active && (
               <Button
                 primary
                 label="Começar agora"
@@ -663,11 +815,32 @@ function Home({
               />
             )}
             <Button
-              label="Registrar turno passado"
+              primary={!!receipt}
+              label={
+                receipt
+                  ? "Registrar turno desta entrada"
+                  : "Registrar turno passado"
+              }
               press={() =>
                 open({
                   kind: "shift",
-                  shift: fresh(selected, false),
+                  shift: receipt
+                    ? {
+                        ...fresh(selected, false),
+                        localDate: receipt.dateISO,
+                        startAt: new Date(
+                          receipt.dateISO + "T12:00:00",
+                        ).getTime(),
+                        endAt: new Date(
+                          receipt.dateISO + "T12:00:00",
+                        ).getTime(),
+                        grossCents: available(data),
+                        distanceMeters:
+                          available(data) === receipt.amountCents
+                            ? receipt.distanceMeters
+                            : null,
+                      }
+                    : fresh(selected, false),
                   existing: false,
                 })
               }
@@ -700,50 +873,78 @@ function Home({
           }
         />
       </View>
-      <Text style={s.title}>Histórico</Text>
-      {!data.shifts.some((x) => x.endAt !== null) && (
-        <Text style={s.body}>Seus turnos encerrados aparecerão aqui.</Text>
-      )}
-      {data.shifts
-        .filter((x) => x.endAt !== null)
-        .sort((a, b) => b.startAt - a.startAt)
-        .slice(0, limit)
-        .map((x) => {
-          const m = calculateShift(x);
-          return (
-            <View key={x.id} style={s.card}>
-              <Text style={s.bold}>
-                {day(x.localDate)} · {time(x.startAt)} — {time(x.endAt!)}
-              </Text>
-              <Text style={s.body}>
-                {[x.vehicle.name, x.platform, "Versão " + x.revision]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </Text>
-              {needsReview(x, data.expenses) && (
-                <Text style={s.notice}>
-                  Revisar gasto · último cálculo salvo
-                </Text>
-              )}
-              <Text style={s.title}>
-                {m.margin === null
-                  ? "Estimativa incompleta"
-                  : money(m.margin) + " de margem estimada"}
-              </Text>
-              {m.missing.length > 0 && (
-                <Text style={s.body}>{m.missing.join(" · ")}</Text>
-              )}
-              <Button label="Conferir e editar" press={() => edit(x)} />
-            </View>
-          );
-        })}
-      {data.shifts.length > limit + Number(!!active) && (
-        <Button label="Mostrar mais turnos" press={() => more(limit + 15)} />
+      {!receipt && (
+        <>
+          <Text style={s.title}>Histórico</Text>
+          {!data.shifts.some((x) => x.endAt !== null) && (
+            <Text style={s.body}>Seus turnos encerrados aparecerão aqui.</Text>
+          )}
+          {data.shifts
+            .filter((x) => x.endAt !== null)
+            .sort((a, b) => b.startAt - a.startAt)
+            .slice(0, limit)
+            .map((x) => {
+              const m = calculateShift(x),
+                paid = paidFor(data.payments, x.id);
+              return (
+                <View key={x.id} style={s.card}>
+                  <Text style={s.bold}>
+                    {day(x.localDate)} · {time(x.startAt)} — {time(x.endAt!)}
+                  </Text>
+                  <Text style={s.body}>
+                    {[x.vehicle.name, x.platform, "Versão " + x.revision]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </Text>
+                  {needsReview(x, data.expenses) && (
+                    <Text style={s.notice}>
+                      Revisar gasto · último cálculo salvo
+                    </Text>
+                  )}
+                  <Text style={s.title}>
+                    {m.margin === null
+                      ? "Estimativa incompleta"
+                      : money(m.margin) + " de margem estimada"}
+                  </Text>
+                  {m.missing.length > 0 && (
+                    <Text style={s.body}>{m.missing.join(" · ")}</Text>
+                  )}
+                  {!!x.grossCents && (
+                    <>
+                      <Text style={s.notice}>
+                        Recebido {money(paid)} · Falta{" "}
+                        {money(x.grossCents - paid)}
+                      </Text>
+                      <Button
+                        label={
+                          paid ? "Conferir repasses" : "Vincular recebimento"
+                        }
+                        press={() =>
+                          router.push({
+                            pathname: "/payments",
+                            params: { shiftId: x.id },
+                          })
+                        }
+                      />
+                    </>
+                  )}
+                  <Button label="Conferir e editar" press={() => edit(x)} />
+                </View>
+              );
+            })}
+          {data.shifts.length > limit + Number(!!active) && (
+            <Button
+              label="Mostrar mais turnos"
+              press={() => more(limit + 15)}
+            />
+          )}
+        </>
       )}
     </>
   );
 }
 export default function Shifts() {
+  const { transactionId } = useLocalSearchParams<{ transactionId?: string }>();
   const scrollRef = useRef<KeyboardAwareScrollView>(null);
   const router = useRouter(),
     db = useSQLiteContext();
@@ -753,23 +954,40 @@ export default function Shifts() {
   const lock = useRef(false);
   const reload = useCallback(async () => {
     try {
-      setData(await loadShifts(db));
+      const current = await loadShifts(db);
+      const payments = await readPayments(db);
+      const tx = transactionId
+        ? await getTransactionById(db, Number(transactionId))
+        : null;
+      setData({
+        ...current,
+        payments,
+        receipt:
+          transactionId === undefined
+            ? undefined
+            : tx
+              ? (deliveryReceipts([tx])[0] ?? null)
+              : null,
+      });
     } catch (e) {
       setData(null);
       warn(e);
     }
-  }, [db]);
-  useEffect(() => {
-    void reload();
-  }, [reload]);
-  async function write(action: () => Promise<void>) {
+  }, [db, transactionId]);
+  useFocusEffect(
+    useCallback(() => {
+      void reload();
+    }, [reload]),
+  );
+  async function write(action: () => Promise<void>, after?: () => void) {
     if (lock.current) return;
     lock.current = true;
     setBusy(true);
     try {
       await action();
       open({ kind: "home" });
-      await reload();
+      if (after) after();
+      else await reload();
     } catch (e) {
       warn(e);
     } finally {
@@ -794,10 +1012,12 @@ export default function Shifts() {
     );
     return true;
   }, [page.kind]);
-  useEffect(() => {
-    const sub = BackHandler.addEventListener("hardwareBackPress", back);
-    return () => sub.remove();
-  }, [back]);
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener("hardwareBackPress", back);
+      return () => sub.remove();
+    }, [back]),
+  );
   return (
     <SafeAreaView style={{ flex: 1, paddingHorizontal: 16 }}>
       <View style={[s.row, { alignItems: "center", marginVertical: 10 }]}>
@@ -846,8 +1066,28 @@ export default function Shifts() {
             {...page}
             scroll={(y) => scrollRef.current?.scrollToPosition(0, y, false)}
             data={data}
-            save={(x) =>
-              write(() => saveShift(db, x, page.existing ? "edit" : "create"))
+            save={(x, confer, amount) =>
+              write(
+                () =>
+                  saveShift(
+                    db,
+                    x,
+                    page.existing ? "edit" : "create",
+                    data.receipt
+                      ? { transactionId: data.receipt.id, amountCents: amount! }
+                      : undefined,
+                  ),
+                data.receipt
+                  ? () =>
+                      router.canGoBack() ? router.back() : router.replace("/")
+                  : confer
+                    ? () =>
+                        router.push({
+                          pathname: "/payments",
+                          params: { shiftId: x.id },
+                        })
+                    : undefined,
+              )
             }
             remove={() => write(() => deleteShift(db, page.shift))}
           />

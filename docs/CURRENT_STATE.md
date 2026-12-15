@@ -1,5 +1,9 @@
 # Estado do Mototrack
 
+**[Fase 1B em validação](QA_REPASSES.md)** · `feat/phase1-repasses` parte de `bb93517` do PR #19. O proprietário relatou boa experiência com o início do turno e dúvidas sobre consumo e reserva. Mantivemos o atalho, incluímos exemplos e permitimos criar ou associar turnos pelo lançamento. SQLite e JSON v6 preservam parcelas entre meses. O valor pendente é o bruto menos os vínculos confirmados. Os dados antigos começam sem vínculos. O relato de uso de 1A não comprova o aceite de 1B nem a reimportação de dezembro.
+
+Validação local da Fase 1B com Node 22 e SDK 54 em variante de teste. Instalação limpa, versões Expo, Doctor 18/18, tipos, 146 testes, bundle e prebuild Android aprovados. Identificador confirmado `com.rafah_as9.mototrack.test`. Lint com três avisos existentes e zero erros. Auditoria completa com 35 alertas, 30 omitindo dev, sete altos e nenhum crítico em ambos os recortes. Dependências inalteradas. A lista sem dev também inclui ferramentas de build. Falta testar no aparelho.
+
 **[Teste conjunto de dezembro e turnos](QA_TURNOS_ANDROID.md)** · A candidata combinada inclui o [PR #18](https://github.com/rafaaelalves/Mototrack/pull/18) até d0970ae e a primeira entrega de turnos. SQLite e backup v5 leem os formatos anteriores. O histórico de turnos é independente do caixa. O QA em aparelho segue pendente.
 
 **Candidata do PR #18** · Consulte a [correção do prebuild](#correção-do-prebuild-android) e o [procedimento de teste](QA_BUILD_ANDROID_NUBANK.md) antes de gerar outro APK.

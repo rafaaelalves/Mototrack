@@ -224,7 +224,7 @@ export default function NubankImport() {
       Alert.alert("Reverter apenas lançamentos importados?",
         p.eligible.length+" elegíveis.\nReceitas: "+money(p.incomeCents)+
         "\nDespesas: "+money(p.expenseCents)+"\n"+p.blocked.length+
-        " bloqueados serão preservados.\n\nTransações manuais e mescladas não serão excluídas.",
+        " bloqueados serão preservados.\n\nTransações manuais e mescladas não serão excluídas. Os valores vinculados às entradas revertidas voltarão a ficar pendentes nos turnos.",
         [{text:"Cancelar",style:"cancel"},
         {text:"Reverter "+p.eligible.length,style:"destructive",
           onPress:()=>{void applyReversal(p);}}],

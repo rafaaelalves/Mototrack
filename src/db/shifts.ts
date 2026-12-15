@@ -2,10 +2,13 @@ import type { SQLiteDatabase } from "expo-sqlite";
 import { needsReview, parseShiftData } from "../domain/shifts.ts";
 import type { Expense, ShiftData, Vehicle, WorkShift } from "../domain/shifts";
 
+import { writePayment } from "./paymentCore.ts";
+import type { Payment } from "../domain/payments";
+
 type Reader = Pick<SQLiteDatabase, "getAllAsync">;
 type Writer = Pick<SQLiteDatabase, "runAsync">;
 
-function inTransaction(db: SQLiteDatabase, task: (tx: SQLiteDatabase) => Promise<void>): Promise<void> {
+export function inTransaction(db: SQLiteDatabase, task: (tx: SQLiteDatabase) => Promise<void>): Promise<void> {
   // O preset Babel do Expo substitui EXPO_OS durante o bundle.
   if (process.env.EXPO_OS === "web") return db.withTransactionAsync(() => task(db));
   return db.withExclusiveTransactionAsync(task);
@@ -92,11 +95,13 @@ export async function saveShift(
   db: SQLiteDatabase,
   shift: WorkShift,
   mode?: "create" | "edit",
+  receipt?: Omit<Payment, "shiftId">,
 ): Promise<void> {
   await inTransaction(db, async (tx) => {
     const data = await readShiftData(tx);
     const current = data.shifts.find((s) => s.id === shift.id);
     if (
+      (receipt && mode !== "create") ||
       (current && mode === "create") ||
       (!current && mode === "edit") ||
       shift.revision !== (current?.revision ?? 1)
@@ -115,10 +120,20 @@ export async function saveShift(
       throw new Error("Uma despesa mudou ou não está disponível. Revise os gastos do turno.");
     }
     if (current) {
+      const totals = await tx.getFirstAsync<{ paid: number }>(
+        "SELECT COALESCE(SUM(amountCents), 0) AS paid FROM shift_payments WHERE shiftId=?",
+        [shift.id],
+      );
+      if (totals && totals.paid > 0 && (updated.endAt === null || (updated.grossCents ?? 0) < totals.paid)) {
+        throw new Error("Revise os repasses antes de reabrir o turno ou reduzir o ganho abaixo do recebido.");
+      }
       await writeRevision(tx, current);
       await tx.runAsync("DELETE FROM shift_links WHERE shiftId=?", [shift.id]);
     }
     await writeCurrent(tx, updated);
+    if (receipt) {
+      await writePayment(tx, checked.shifts, { ...receipt, shiftId: updated.id }, 0);
+    }
   });
 }
 
@@ -132,6 +147,7 @@ export async function deleteShift(db: SQLiteDatabase, shift: WorkShift): Promise
       throw new Error(conflict);
     }
     await tx.runAsync("DELETE FROM shift_links WHERE shiftId=?", [shift.id]);
+    await tx.runAsync("DELETE FROM shift_payments WHERE shiftId=?", [shift.id]);
     await tx.runAsync("DELETE FROM shift_revisions WHERE shiftId=?", [shift.id]);
     await tx.runAsync("DELETE FROM work_shifts WHERE id=?", [shift.id]);
   });

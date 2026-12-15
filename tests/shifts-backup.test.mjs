@@ -71,7 +71,7 @@ function fixture() {
 }
 
 test("v5 mantém valores congelados mesmo após alteração e exclusão do lançamento", () => {
-  assert.deepEqual(parseBackupFile(fixture()), fixture());
+  assert.deepEqual(parseBackupFile(fixture()), { ...fixture(), payments: [] });
 });
 
 test("v5 rejeita turno sem dados ou vínculo ausente antes de apagar qualquer registro", async () => {
@@ -127,10 +127,10 @@ async function database(t) {
   return { db, restore: (file) => db.withTransactionAsync(() => core.replaceTransactions(db, file)) };
 }
 
-test("SQLite exporta v5, restaura revisões e vínculos e reverte falha na gravação", async (t) => {
+test("SQLite atualiza v5 para v6, restaura revisões e vínculos e reverte falha na gravação", async (t) => {
   const { db, restore } = await database(t);
-  const original = fixture();
-  await restore(original);
+  const original = { ...fixture(), version: 6, payments: [] };
+  await restore(fixture());
   const copy = JSON.parse(JSON.stringify(await core.readBackup(db)));
   assert.deepEqual({ ...copy, exportedAt: original.exportedAt }, original);
   await restore(copy);
@@ -192,4 +192,63 @@ test("dezembro e turno no mesmo banco: restaurar, reimportar e reverter preserva
   assert.equal(needsReview(after.shifts[0], after.expenses), true);
   assert.equal(calculateShift(after.shifts[0]).margin, 12400);
   assert.equal((await core.readBackup(db)).bankImportRows.length, 17);
+});
+
+function paidFixture() {
+  const file = fixture();
+  file.transactions.unshift({
+    ...file.transactions[0], id: 8, type: "income", title: "Repasse",
+    dateISO: "2026-07-01", amountCents: 20000, category: "delivery", deletedAt: null,
+  });
+  return {
+    ...file, version: 6,
+    payments: [{ shiftId: "turno", transactionId: 8, amountCents: 12000 }],
+  };
+}
+
+test("v6 recusa vínculos inválidos antes da primeira escrita", async () => {
+  assert.deepEqual(parseBackupFile(paidFixture()), paidFixture());
+  for (const modify of [
+    (f) => delete f.payments,
+    (f) => f.payments.push({ ...f.payments[0], amountCents: 1 }),
+    (f) => (f.payments[0].amountCents = 14001),
+    (f) => (f.payments[0].shiftId = "ausente"),
+    (f) => (f.transactions[0].amountCents = 11999),
+    (f) => (f.transactions[0].category = "salary"),
+    (f) => (f.transactions[0].deletedAt = f.exportedAt),
+    (f) => (f.payments[0].transactionId = 9),
+  ]) {
+    const file = paidFixture();
+    modify(file);
+    let writes = 0;
+    await assert.rejects(core.replaceTransactions({ runAsync: async () => writes++ }, file));
+    assert.equal(writes, 0);
+  }
+});
+
+test("SQLite restaura repasse entre meses, reverte falha e limpa vínculos ao voltar à v5", async (t) => {
+  const { db, restore } = await database(t);
+  const original = paidFixture();
+  await restore(original);
+  const copy = JSON.parse(JSON.stringify(await core.readBackup(db)));
+  assert.deepEqual({ ...copy, exportedAt: original.exportedAt }, original);
+  await restore(copy);
+  await db.execAsync(
+    "CREATE TRIGGER falha BEFORE INSERT ON shift_payments BEGIN SELECT RAISE(ABORT, 'falha sintética'); END;",
+  );
+  copy.transactions[0].title = "Outro";
+  await assert.rejects(restore(copy), /falha sintética/);
+  assert.deepEqual({ ...(await core.readBackup(db)), exportedAt: original.exportedAt }, original);
+  await restore(fixture());
+  assert.deepEqual((await core.readBackup(db)).payments, []);
+});
+
+test("v6 mantém a composição do ganho e exige que some o bruto", async (t) => {
+  const { db, restore } = await database(t);
+  const file = paidFixture();
+  file.shiftData.shifts[0].grossBreakdown = { baseCents: 10000, extraCents: 2500, bonusCents: 1500 };
+  await restore(file);
+  assert.deepEqual((await core.readBackup(db)).shiftData, file.shiftData);
+  file.shiftData.shifts[0].grossBreakdown.baseCents += 1;
+  assert.throws(() => parseBackupFile(file));
 });
