@@ -1,9 +1,14 @@
 // app/settings.tsx
-import { exportBackup, importBackupFromFile } from "@/src/services/backupFile";
+import {
+  exportBackup, importBackupFromFile, listRecoveryBackups,
+  restoreBackupFile, shareRecoveryBackup,
+} from "@/src/services/backupFile";
+import type { File } from "expo-file-system";
+import { useState } from "react";
 import { useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import { GearSix, X } from "phosphor-react-native";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import {
   SafeAreaView,
   useSafeAreaInsets,
@@ -13,6 +18,15 @@ export default function Settings() {
   const db = useSQLiteContext();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const [copies, setCopies] = useState<File[] | null>(null);
+
+  function toggleCopies() {
+    try {
+      setCopies(copies === null ? listRecoveryBackups() : null);
+    } catch (error) {
+      Alert.alert("Cópias indisponíveis", error instanceof Error ? error.message : "Tente novamente.");
+    }
+  }
 
   return (
     <SafeAreaView style={[styles.container, { paddingTop: insets.top + 8 }]}>
@@ -27,54 +41,73 @@ export default function Settings() {
         </Pressable>
       </View>
 
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Backup local</Text>
-        <Text style={styles.sectionSubtitle}>
-          Exporte um arquivo .json com todos seus lançamentos ou importe um
-          backup existente.
-        </Text>
+      <ScrollView>
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Backup local</Text>
+          <Text style={styles.sectionSubtitle}>
+            Exporte um arquivo .json com todos seus lançamentos ou importe um
+            backup existente.
+          </Text>
 
-        <Pressable style={styles.primaryBtn} onPress={() => exportBackup(db)}>
-          <Text style={styles.primaryBtnText}>Exportar backup</Text>
-        </Pressable>
+          <Pressable style={styles.primaryBtn} onPress={() => exportBackup(db)}>
+            <Text style={styles.primaryBtnText}>Exportar backup</Text>
+          </Pressable>
 
-        <Pressable
-          style={styles.secondaryBtn}
-          onPress={() => importBackupFromFile(db)}
-        >
-          <Text style={styles.secondaryBtnText}>Importar backup</Text>
-        </Pressable>
-      </View>
-
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Importar extrato Nubank</Text>
-        <Text style={styles.sectionSubtitle}>
-          Leia o CSV da conta Nubank, detecte movimentações repetidas e
-          classifique com calma antes de adicionar ao Mototrack.
-          O arquivo do cartão usa outro formato e ainda não é suportado.
-        </Text>
-        <Pressable
-          style={styles.secondaryBtn}
-          onPress={() => router.push("/import/nubank")}
-        >
-          <Text style={styles.secondaryBtnText}>Importar e revisar CSV</Text>
-        </Pressable>
-      </View>
-
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Sincronização em nuvem</Text>
-        <Text style={styles.sectionSubtitle}>
-          Em versões futuras, você poderá conectar sua conta (como Google Drive)
-          para salvar o backup automaticamente na nuvem.
-        </Text>
-        <View style={styles.disabledBox}>
-          <Text style={styles.disabledText}>Em breve</Text>
+          <Pressable
+            style={styles.secondaryBtn}
+            onPress={() => importBackupFromFile(db)}
+          >
+            <Text style={styles.secondaryBtnText}>Importar backup</Text>
+          </Pressable>
+          <Pressable style={styles.secondaryBtn} onPress={toggleCopies}>
+            <Text style={styles.secondaryBtnText}>
+              {copies === null ? "Consultar cópias de recuperação" : "Ocultar cópias de recuperação"}
+            </Text>
+          </Pressable>
+          {copies?.length === 0 && <Text style={styles.sectionSubtitle}>Nenhuma cópia local encontrada.</Text>}
+          {copies?.map((file) => (
+            <View key={file.uri}>
+              <Text style={styles.sectionSubtitle}>{file.name}</Text>
+              <Pressable style={styles.secondaryBtn} onPress={() => restoreBackupFile(db, file)}>
+                <Text style={styles.secondaryBtnText}>Restaurar esta cópia</Text>
+              </Pressable>
+              <Pressable style={styles.secondaryBtn} onPress={() => shareRecoveryBackup(file)}>
+                <Text style={styles.secondaryBtnText}>Compartilhar esta cópia</Text>
+              </Pressable>
+            </View>
+          ))}
         </View>
-      </View>
 
-      <View style={styles.footer}>
-        <Text style={styles.footerText}>Mototrack • v0.2 (dev)</Text>
-      </View>
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Importar extrato Nubank</Text>
+          <Text style={styles.sectionSubtitle}>
+            Leia o CSV da conta Nubank, detecte movimentações repetidas e
+            classifique com calma antes de adicionar ao Mototrack.
+            O arquivo do cartão usa outro formato e ainda não é suportado.
+          </Text>
+          <Pressable
+            style={styles.secondaryBtn}
+            onPress={() => router.push("/import/nubank")}
+          >
+            <Text style={styles.secondaryBtnText}>Importar e revisar CSV</Text>
+          </Pressable>
+        </View>
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Sincronização em nuvem</Text>
+          <Text style={styles.sectionSubtitle}>
+            Em versões futuras, você poderá conectar sua conta (como Google Drive)
+            para salvar o backup automaticamente na nuvem.
+          </Text>
+          <View style={styles.disabledBox}>
+            <Text style={styles.disabledText}>Em breve</Text>
+          </View>
+        </View>
+
+        <View style={styles.footer}>
+          <Text style={styles.footerText}>Mototrack • v0.2 (dev)</Text>
+        </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }

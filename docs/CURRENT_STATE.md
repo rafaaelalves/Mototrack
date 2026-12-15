@@ -1,4 +1,6 @@
-# Estado do Mototrack em 14/12/2026
+# Estado do Mototrack
+
+**Candidata do PR #18** · Consulte a [correção do prebuild](#correção-do-prebuild-android) e o [procedimento de teste](QA_BUILD_ANDROID_NUBANK.md) antes de gerar outro APK.
 
 **Base analisada** — [`docs/codex-handoff` em af7fd45](https://github.com/rafaaelalves/Mototrack/tree/af7fd45a9db0e27b2e2bd8b8b555a6244fa0212c). O candidato continua em revisão. A sequência de correções está no [roadmap](ROADMAP.md), o aceite está nos [critérios de entrega](RELEASE_CRITERIA.md) e a próxima execução está no [brief de consolidação](CODEX_HANDOFF.md).
 
@@ -79,3 +81,55 @@ No levantamento anterior à criação da branch de planejamento, o GitHub listav
 
 ## Continuidade
 Parte do histórico veio de conversas anteriores registradas no handoff e foi conferida contra os PRs e a documentação. Outros chats podem complementar fatos e prioridades. Registre data, fonte (PR, commit, teste ou decisão do proprietário), impacto, e se o item é confirmado, hipótese ou pendente. Não inclua dados pessoais. Mantenha este documento atualizado quando houver mudança real, evitando recriar relatórios redundantes.
+
+## Primeira implementação da Fase 0 · 14/12/2026
+
+A branch `fix/phase0-consolidacao` parte da documentação em `c15fab2`. O importador agora conta as linhas recuperadas no lote, recusa origens legadas ambíguas e repara metadados incompletos ao inicializar bancos v4. A correção preserva os lançamentos e o formato de backup. Validação e reversão recusam vínculos compartilhados. Configurações lista as cópias de recuperação locais e permite compartilhar ou restaurar o arquivo escolhido. Uma cópia com fila e zero lançamentos pode ser restaurada após confirmação.
+
+Classificação em grupo atua no extrato escolhido, incluindo a seleção das chaves que serão lembradas. A revisão protege contra respostas assíncronas antigas, sinaliza registros já vinculados, revalida coincidências na confirmação individual e remove os limites fixos na comparação e no histórico. O editor mantém a distância em metros e separa o marcador legado das observações. O painel usa até hoje para os indicadores do mês atual.
+
+### Evidência desta branch
+
+- Node 22.24.0 com lockfile, `npm ci`, 103 testes e TypeScript. Lint sem erros e com três avisos preexistentes em extrato, parser e gráfico.
+- Migração de amostras históricas v1, v2 e v3 para v4 repetida em SQLite, com verificação de integridade e restauração. A suíte acrescenta o ciclo v1 → CSV → v4, correção de lote existente, escopo de grupo, origem compartilhada, aprovação individual e retorno à fila pela cópia anterior.
+- A auditoria do lockfile retornou 75 alertas, incluindo três críticos em dependências transitivas de ferramentas. O npm propõe atualização maior da EAS CLI para corrigir parte dos alertas de `tar`. A compatibilidade e a correção dessas dependências continuam em avaliação.
+- O Expo resolve o pacote `com.rafah_as9.mototrack.test` no perfil isolado. A validação em aparelho ainda precisa cobrir compartilhamento e restauração da cópia específica, troca rápida de seleção, listas longas e migração com Expo SQLite.
+
+## Histórico do PR #18 em a9b9e28 · configuração de build substituída
+
+- O lockfile atualiza `cross-spawn` e `shell-quote`. A EAS CLI 28.3.1 passa a ser dependência de desenvolvimento, com Node 22.13+ e `tar` 8.1.8 fixado para a EAS CLI e o CLI do Expo. A EAS CLI 16 falha ao compactar com `tar` 8, pois usa o export padrão removido nessa versão. A CLI escolhida compactou, listou e extraiu uma amostra local. Também leu o perfil `preview-test` com APK interno e `APP_VARIANT=testing`.
+- A auditoria do registro npm passou de 75 para 65 alertas, com **zero críticos** no lockfile atualizado. Permanecem 20 altos, 42 moderados e 3 baixos. A contagem inclui ferramentas de desenvolvimento e dependências usadas pelo aplicativo. O Expo Router e dependências de navegação ainda aparecem na auditoria. As resoluções mais amplas foram descartadas porque introduziam Expo 58 ou React Native 0.89 aninhados no projeto SDK 54.
+- A suíte agora monta bancos com as estruturas SQL históricas v1, v2 e v3. Verifica IDs, índices, estados do importador, regras e eventos preservados após migrar e reiniciar. Também verifica o 26º candidato e o 201º item dos históricos de mesclagem e exclusão.
+- Os [arquivos sintéticos do roteiro Android](RELEASE_CRITERIA.md#gate-b) foram exercitados em SQLite. Restaurar o JSON v1 e importar o CSV recupera o lançamento de R$ 20,00 e prepara quatro pendências. O teste em aparelho segue pendente.
+
+## Correção do prebuild Android
+
+A [tentativa EAS](https://expo.dev/accounts/rafah_as9/projects/Mototrack/builds/6277304e-bba2-4b97-9268-39067472bf40) falhou com Node 20.19.4. O erro `extract needs input or file` também ocorreu localmente com Node 22.24.0 em a9b9e28. O teste anterior de compactação da EAS CLI não exercitava a extração por stream feita pelo Expo CLI.
+
+- Removidos o override global de `tar` e a EAS CLI do projeto. O lockfile resolve `@expo/cli@54.0.28 → tar@7.5.24` dentro da faixa declarada. A ferramenta externa respondeu a `npm run eas -- --version` com 28.3.1. O leitor de perfis da CLI confirmou APK interno, Node 22.24.0 e variante de teste.
+- Expo 54.0.38 e outros 13 pacotes alinhados ao SDK 54, com React Native 0.81.5. A instalação limpa revelou que Babel dependia da localização transitiva do preset. Agora `babel-preset-expo` é dependência direta de desenvolvimento. Ícone de 372 × 372 com 13 colunas transparentes de cada lado, preservando os pixels originais.
+- Em cópia descartável, uma declaração desatualizada reproduziu TS2345 em `settings.tsx:90`. A regeneração passou e uma rota deliberadamente inexistente continuou sendo recusada. Nenhuma alteração nas telas, no SQLite, nos backups ou nos dados.
+
+### Evidências locais da correção
+
+Em cópia descartável com `APP_VARIANT=testing`, Node 22.24.0 e npm 11.19.1, passaram `npm ci`, Expo Doctor 18/18, Expo install --check, 107/107 testes, tipos regenerados, lint (zero erros e três avisos preexistentes), export Android e `expo prebuild --no-install --platform android`. O Gradle gerado e a configuração Expo confirmaram `com.rafah_as9.mototrack.test`. Sem variante, o ID continua `com.rafah_as9.Mototrack`. O bundle foi exportado novamente após retirar o plugin obsoleto `expo-router/babel`. Não houve nova build EAS, compilação Gradle, instalação ou QA em aparelho.
+
+### Auditoria do lockfile
+
+| Árvore npm | Críticos | Altos | Moderados | Baixos | Total |
+|---|---:|---:|---:|---:|---:|
+| Completa | 0 | 7 | 27 | 1 | 35 |
+| Sem devDependencies | 0 | 7 | 22 | 1 | 30 |
+
+Também foram atualizadas dependências transitivas dentro das faixas permitidas, incluindo `ws`, `js-yaml`, `node-forge` e `@xmldom/xmldom`. Os relatórios contam pacotes afetados, inclusive por propagação. A CLI externa não integra essas contagens. A árvore sem devDependencies ainda inclui ferramentas do Expo. Para investigar alcance, foi usado `expo export --platform android --source-maps` e conferida a lista de fontes do Hermes, sem publicar os mapas.
+
+- **Aplicativo.** Quatro alertas altos estão na cadeia de navegação presente no bundle. `expo-router` e `@react-navigation/core` usam `query-string`, que depende de `decode-uri-component`. URLs malformadas podem consumir CPU durante a decodificação. A presença do módulo não comprova exploração no app. Reavaliar links externos e acompanhar correção compatível antes de distribuir publicamente. Evitar trocar de SDK automaticamente.
+- **Ferramentas.** Os outros três altos são `tar` (extração), `image-size` (Metro) e `postcss` (configuração Metro). Nenhum apareceu no mapa Android. A série 7 do tar ainda tem avisos de extração de links e consumo de recursos. Usar apenas o template local `expo/template.tgz` fornecido pelo pacote com integridade registrada no lockfile, em ambiente descartável, sem templates externos ou arquivos não confiáveis. Rever a correção quando o CLI suportar uma versão segura. Esses riscos continuam abertos mesmo com a CI verde.
+
+## Sessão Android após a correção do prebuild · PR #18
+
+O proprietário relatou restauração de backup com histórico até meados de agosto, importações mensais de agosto a novembro e retorno de uma decisão de não importar. Em dezembro, uma divergência entre linhas do próprio arquivo interrompeu a leitura antes do SQLite. Versão exata instalada, aparelho e conteúdo das linhas não confirmados. Não solicitar CSV real para reproduzir.
+
+A correção separa conflitos internos antes da fila e preserva o bloqueio de divergências com o banco. [Roteiro e alternativa para o APK anterior](QA_BUILD_ANDROID_NUBANK.md#5-identificador-repetido-no-mesmo-csv). A confirmação em aparelho segue pendente. A sessão relatada não comprova todos os casos do Gate B.
+
+O proprietário esclareceu que a linha 18 é o estorno da 17. A variante atual oferece revisão conjunta para estorno integral explícito e bloqueia os dois lados na aprovação em lote. O exemplo de dezembro é fictício. O valor e a data reais não foram acessados. [Decisão e compatibilidade](ADR-002-nubank-import.md#estorno-integral-com-o-identificador-da-saída).

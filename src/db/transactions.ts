@@ -1,5 +1,5 @@
 import type { SQLiteDatabase } from "expo-sqlite";
-import { Transaction } from "../domain/transaction";
+import type { Transaction } from "../domain/transaction";
 
 export type NewTransactionInput = Omit<
   Transaction,
@@ -109,16 +109,20 @@ export async function updateTransaction(
       type = ?,
       amountCents = ?,
       title = ?,
-      notes = ?,
+      notes = CASE WHEN notes GLOB 'mototrack:nubank-account:*'
+        THEN substr(notes, 1, instr(notes || char(10), char(10)) - 1) ||
+             COALESCE(char(10) || ?, '')
+        ELSE ? END,
       category = ?,
       distanceMeters = ?,
-      updatedAt = ?
+      updatedAt = MAX(?, updatedAt + 1, createdAt + 1)
       WHERE id = ?;`,
     [
       input.dateISO,
       input.type,
       input.amountCents,
       input.title,
+      input.notes ?? null,
       input.notes ?? null,
       input.category,
       input.distanceMeters,

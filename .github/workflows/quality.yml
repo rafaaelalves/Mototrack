@@ -7,8 +7,10 @@ on:
       - feat/nubank-review-batches-and-learning
       - feat/nubank-import-history-rollback
       - feat/nubank-smart-review
+      - fix/phase0-consolidacao
   pull_request:
     branches:
+      - docs/planejamento-margem-turno
       - develop
       - integration/phase0
   workflow_dispatch:
@@ -16,15 +18,33 @@ on:
 jobs:
   verificar:
     runs-on: ubuntu-latest
+    env:
+      APP_VARIANT: testing
+      EXPO_NO_TELEMETRY: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version-file: .nvmrc
           cache: npm
       - name: Instalar dependências
         run: npm ci
-      - name: Validar tipos
-        run: npx tsc --noEmit
-      - name: Testes unitários
-        run: npm run test:unit
+      - name: Verificar SDK e configuração
+        run: |
+          npx expo install --check
+          npm run doctor
+      - name: Gerar rotas e validar tipos
+        run: npm run typecheck
+      - run: npm run test:unit
+      - run: npm run lint
+      - name: Auditar dependências e bloquear alertas críticos
+        run: |
+          npm audit --audit-level=critical
+          npm audit --omit=dev --audit-level=critical
+      - name: Gerar bundle Android
+        run: npx expo export --platform android --max-workers 2
+      - name: Gerar projeto nativo de teste e conferir applicationId
+        run: |
+          test ! -e android
+          npx expo prebuild --no-install --platform android
+          node scripts/check-android.cjs

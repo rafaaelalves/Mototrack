@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import { migrateDatabase, DATABASE_VERSION } from "../src/db/migrations.ts";
@@ -43,7 +44,7 @@ const legacy = `
     VALUES (42, '2026-11-15', 'income', 11900, 'Teste fictício', 123456);
 `;
 
-test("banco novo cria esquema completo, índice e versão 1", async (t) => {
+test("banco novo cria esquema completo e índices na versão atual", async (t) => {
   const { db, sqlite } = makeDatabase();
   t.after(() => sqlite.close());
   await migrateDatabase(db);
@@ -117,17 +118,65 @@ test("erro ao criar índice reverte ALTER TABLE e versão", async (t) => {
   assert.equal(sqlite.prepare("SELECT amountCents FROM transactions;").get().amountCents, 11900);
 });
 
-test("banco v1 evolui para importação v2 sem alterar transações", async (t) => {
-  const { db, sqlite } = makeDatabase(legacy);
-  t.after(() => sqlite.close());
-  await migrateDatabase(db);
-  const before = sqlite.prepare("SELECT id, amountCents FROM transactions;").get();
-  sqlite.exec("PRAGMA user_version=1;");
-  await migrateDatabase(db);
-  const after = sqlite.prepare("SELECT id, amountCents FROM transactions;").get();
-  assert.deepEqual(after, before);
-  assert.equal(sqlite.prepare("PRAGMA user_version;").get().user_version, 4);
-  for (const name of ["bank_import_rows", "bank_import_rules"]) {
-    assert.ok(sqlite.prepare("SELECT name FROM sqlite_master WHERE name=?;").get(name));
-  }
-});
+function applyHistoricalSchema(sqlite, version) {
+  sqlite.exec(readFileSync(new URL(`./fixtures/schema-v${version}.sql`, import.meta.url), "utf8"));
+}
+
+for (const version of [1, 2, 3]) {
+  test(`migra banco histórico v${version} para v4 preservando dados e índices`, async (t) => {
+    const { db, sqlite } = makeDatabase();
+    t.after(() => sqlite.close());
+    applyHistoricalSchema(sqlite, 1);
+    sqlite.exec(`
+      INSERT INTO transactions VALUES
+        (11,'2026-05-02','income',15000,'Entrega',5,6,NULL,'Nota de teste','delivery',23456),
+        (12,'2026-05-03','expense',3000,'Compra',7,8,9,NULL,'food',NULL);
+    `);
+    if (version >= 2) {
+      applyHistoricalSchema(sqlite, 2);
+      sqlite.exec(`
+        INSERT INTO bank_import_rows
+          (id,source,sourceId,dateISO,type,amountCents,description,merchantKey,status,category,transactionId,createdAt,updatedAt)
+        VALUES
+          (21,'nubank-account','teste-0001','2026-05-02','income',15000,'Entrega','PIX_IN:TESTE','imported','delivery',11,40,41),
+          (22,'nubank-account','teste-0002','2026-05-03','expense',3000,'Compra','DEBIT:TESTE','pending',NULL,NULL,40,42),
+          (23,'nubank-account','teste-0003','2026-05-03','expense',4000,'Fatura','CARD_BILL','transfer',NULL,NULL,40,43),
+          (24,'nubank-account','teste-0004','2026-05-04','expense',5000,'Outro','DEBIT:OUTRO','ignored',NULL,NULL,40,44);
+
+        INSERT INTO bank_import_rules VALUES
+          (31,'nubank-account','DEBIT:TESTE','expense','import','food',45);
+      `);
+    }
+    if (version === 3) {
+      applyHistoricalSchema(sqlite, 3);
+      sqlite.exec(`
+        UPDATE bank_import_batches SET originalCount=5, cancelledCount=1, lastActivityAt=46 WHERE createdAt=40;
+        INSERT INTO bank_import_batch_events VALUES (51,'nubank-account',40,'pending_cancelled',1,46);
+      `);
+    }
+    const tables = ["transactions",
+      ...(version >= 2 ? ["bank_import_rows", "bank_import_rules"] : []),
+      ...(version === 3 ? ["bank_import_batches", "bank_import_batch_events"] : [])];
+    const snapshot = () => tables.map((table) => sqlite.prepare(`SELECT * FROM ${table} ORDER BY 1`).all());
+    const before = snapshot();
+    assert.equal(sqlite.prepare("PRAGMA user_version").get().user_version, version);
+    await migrateDatabase(db);
+    if (version >= 2) {
+      for (const row of before[1]) row.resolutionReason = null;
+      const batch = sqlite.prepare("SELECT * FROM bank_import_batches WHERE createdAt=40").get();
+      assert.equal(batch.originalCount, version === 3 ? 5 : 4);
+      assert.equal(batch.firstDate, "2026-05-02");
+      assert.equal(batch.lastDate, "2026-05-04");
+    }
+    assert.deepEqual(snapshot(), before);
+    assert.equal(sqlite.prepare("PRAGMA user_version").get().user_version, 4);
+    assert.equal(sqlite.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
+    const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type='index'").all().map(r => r.name);
+    for (const name of ["idx_transactions_active_date", "idx_bank_import_pending",
+      "idx_bank_import_merchant", "idx_bank_import_events_batch", "idx_bank_import_batch", "idx_bank_import_link"]) {
+      assert.ok(indexes.includes(name), name);
+    }
+    await migrateDatabase(db);
+    assert.deepEqual(snapshot(), before);
+  });
+}

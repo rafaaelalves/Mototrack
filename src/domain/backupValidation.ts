@@ -222,8 +222,11 @@ function parseBankRow(value: unknown, index: number): BankImportBackupRow {
   const row = objectAt(value, label);
   const source = nonemptyText(row.source, label + " origem", 50);
   if (source !== "nubank-account") throw new Error(label + ": banco não suportado.");
-  const sourceId = nonemptyText(row.sourceId, label + " identificador", 100);
-  if (!/^[a-z0-9][a-z0-9_-]{7,99}$/i.test(sourceId)) {
+  const sourceId = nonemptyText(row.sourceId, label + " identificador", 107);
+  const refund = sourceId.endsWith(":refund");
+  if (!/^[a-z0-9][a-z0-9_-]{7,99}$/i.test(refund ? sourceId.slice(0,-7) : sourceId) ||
+      (refund && (row.type !== "income" || typeof row.merchantKey !== "string" ||
+        !row.merchantKey.startsWith("REFUND:")))) {
     throw new Error(label + ": identificador externo inválido.");
   }
   const type = validBankType(row.type, label);
@@ -343,9 +346,20 @@ export function parseBackupFile(input: unknown): BackupFile {
   }
 
   const rows = file.bankImportRows.map((value, i) => parseBankRow(value, i));
+  const bySourceId = new Map(rows.map(row => [row.sourceId, row]));
+  for (const row of rows) {
+    if (!row.sourceId.endsWith(":refund")) continue;
+    const debit = bySourceId.get(row.sourceId.slice(0, -7));
+    // O débito pode ter sido descartado quando ainda estava pendente.
+    if (debit && (debit.type !== "expense" || debit.amountCents !== row.amountCents ||
+        debit.dateISO > row.dateISO || debit.merchantKey.startsWith("REFUND:"))) {
+      throw new Error("Estorno incompatível com a saída no backup.");
+    }
+  }
   const rules = file.bankImportRules.map((value, i) => parseBankRule(value, i));
   const rowIds = new Set<number>(), externalIds = new Set<string>();
   const ruleIds = new Set<number>(), ruleKeys = new Set<string>();
+  const linkedTransactions = new Set<number>();
 
   for (const row of rows) {
     const external = row.source + ":" + row.sourceId;
@@ -354,8 +368,14 @@ export function parseBackupFile(input: unknown): BackupFile {
     }
     rowIds.add(row.id);
     externalIds.add(external);
-    if (row.transactionId !== null && !ids.has(row.transactionId)) {
-      throw new Error("Movimentação aponta para transação ausente no backup.");
+    if (row.transactionId !== null) {
+      if (!ids.has(row.transactionId)) {
+        throw new Error("Movimentação aponta para transação ausente no backup.");
+      }
+      if (linkedTransactions.has(row.transactionId)) {
+        throw new Error("Há mais de uma movimentação bancária vinculada ao mesmo lançamento.");
+      }
+      linkedTransactions.add(row.transactionId);
     }
   }
   for (const rule of rules) {

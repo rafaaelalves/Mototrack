@@ -80,7 +80,7 @@ export async function previewBankBatchReversalCore(
       continue;
     }
     const links = await db.getFirstAsync<{ total: number }>(
-      "SELECT COUNT(*) AS total FROM bank_import_rows WHERE transactionId=? AND status='imported';",
+      "SELECT COUNT(*) AS total FROM bank_import_rows WHERE transactionId=?;",
       [tx.id],
     );
     // Confrontar TODOS os atributos que o importador escreveu, além do

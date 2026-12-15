@@ -1,6 +1,6 @@
 import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";
-import { parseNubankAccountCsv } from "../domain/nubankCsv";
+import { inspectNubankAccountCsv } from "../domain/nubankCsv";
 
 const MAX_CSV_BYTES = 8 * 1024 * 1024;
 
@@ -23,5 +23,5 @@ export async function selectNubankAccountCsv() {
   }
   const content = await file.text();
   if (content.length > MAX_CSV_BYTES) throw new Error("CSV excede o limite de tamanho.");
-  return parseNubankAccountCsv(content);
+  return inspectNubankAccountCsv(content);
 }

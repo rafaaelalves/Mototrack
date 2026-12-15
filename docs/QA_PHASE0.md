@@ -25,6 +25,6 @@ A primeira mudança cobre **somente migrações**. A lógica atual de importaç�
 ```sh
 npm ci
 npm run test:unit
-npx tsc --noEmit
+npm run typecheck
 ```
 A suíte cobre criação do banco, migração legado, idempotência, recusa de versões futuras/esquemas incompatíveis e rollback transacional sob erro SQL. A API Expo ainda precisa ser exercitada no Android.

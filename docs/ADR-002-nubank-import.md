@@ -23,7 +23,7 @@ Popular o Mototrack a partir de CSV da **conta Nubank**, sem digitar manualmente
 1. `Configurações → Importar e revisar CSV`.
 2. Selecionar arquivo da conta via DocumentPicker; validação integral **antes** da gravação.
 3. Importação cria registros `pending` na fila SQLite v2; o dashboard permanece inalterado.
-4. Mesmo ID exportado outra vez não gera novo registro. Conflitos de IDs com campos divergentes bloqueiam o lote.
+4. Mesmo ID exportado outra vez não gera novo registro. Exceto no par de estorno integral confirmado abaixo, versões divergentes do mesmo ID exigem escolher uma ou deixar o grupo inteiro fora antes de preparar a fila. Conflito com uma origem já salva continua bloqueando o lote com rollback.
 5. Revisão por movimentação com data, tipo, valor, descrição sanitizada, sugestões e alerta de coincidência com transação manual.
 6. Escolher uma ação: **importar**, **transferência** (não conta em receitas/despesas), **ignorar** (não conta) ou **adiar** (continua pendente).
 7. Categorias de entradas são obrigatórias e não são inferidas automaticamente. Regras e heurísticas sugerem, sem lançar nada sem confirmação.
@@ -83,3 +83,10 @@ A cópia local deve ser compartilhada com um armazenamento fora do aplicativo pa
 5. Importação de OFX e outros bancos mediante módulos específicos (não presumir universalidade do CSV).
 
 **Não sugerimos integração bancária via credenciais nem coleta de senha.**
+
+
+## Estorno integral com o identificador da saída
+
+Na revisão do arquivo, o usuário pode manter as duas operações de um [par integral](QA_BUILD_ANDROID_NUBANK.md#5-identificador-repetido-no-mesmo-csv). A saída mantém o ID original e a entrada recebe a chave interna determinística `<id>:refund`. O caractere `:` é proibido nos IDs externos. Não há dependência da posição da linha ou geração de UUID aleatório. O importador prepara primeiro a saída e confere o vínculo antes de aceitar o estorno. A reimportação só do estorno procura também essa chave. Os dois itens exigem decisão individual e ficam fora da aprovação em lote, mesmo quando há regra de categoria. Não há exclusão automática de lançamentos anteriores.
+
+O banco continua v4. O leitor de backup admite o sufixo somente em entradas de estorno e verifica a compatibilidade da saída quando presente. Uma pendência descartada pode ter removido um lado. APKs antigos podem recusar backups com essa chave.

@@ -21,15 +21,15 @@ Controle offline de ganhos, despesas e quilometragem para entregadores. O objeti
 
 ## Desenvolvimento local
 
-O projeto usa React Native, Expo SDK 54, Expo Router, TypeScript e `expo-sqlite`. Para reproduzir a base documental desta revisão, use Git, Node 22 e npm com o lockfile do projeto.
+O projeto usa React Native, Expo SDK 54, Expo Router, TypeScript e `expo-sqlite`. Para testar o [PR #18](https://github.com/rafaaelalves/Mototrack/pull/18), use Git, Node 22.24.0 (arquivo `.nvmrc`) e npm com o lockfile do projeto.
 
 ```sh
-git clone --branch docs/planejamento-margem-turno https://github.com/rafaaelalves/Mototrack.git
+git clone --branch fix/phase0-consolidacao https://github.com/rafaaelalves/Mototrack.git
 cd Mototrack
 git rev-parse HEAD
 npm ci
 npm run test:unit
-npx tsc --noEmit
+npm run typecheck
 npm run lint
 npm start
 ```

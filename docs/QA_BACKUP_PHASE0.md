@@ -14,7 +14,7 @@
 ```sh
 npm ci
 npm run test:unit
-npx tsc --noEmit
+npm run typecheck
 ```
 Node 22+ é necessário para remover tipos TypeScript no test runner sem ferramentas extras.
 

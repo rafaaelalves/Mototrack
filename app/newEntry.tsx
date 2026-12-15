@@ -1,3 +1,4 @@
+import { visibleTransactionNotes } from "@/src/db/bankProvenance";
 import {
   getTransactionById,
   insertTransaction,
@@ -119,8 +120,9 @@ export default function NewEntry() {
   function kmToMeters(text: string) {
     //aceita "12,5" ou "12.5"
     const cleaned = text.trim().replace(",", ".");
+    if (!cleaned) return null;
     const n = Number(cleaned);
-    if (!Number.isFinite(n) || n <= 0) return null;
+    if (!Number.isFinite(n) || n < 0) return null;
     return Math.round(n * 1000);
   }
 
@@ -133,7 +135,7 @@ export default function NewEntry() {
 
       setType(tx.type);
       setTitle(tx.title);
-      setNotes(tx.notes ?? "");
+      setNotes(visibleTransactionNotes(tx.notes) ?? "");
       setAmount((tx.amountCents / 100).toFixed(2).replace(".", ","));
       setSelectedDate(fromISODate(tx.dateISO));
       if (tx.type === "income") {
@@ -142,8 +144,8 @@ export default function NewEntry() {
         setExpenseCategory(tx.category);
       }
 
-      const kmValue = tx.distanceMeters
-        ? (tx.distanceMeters / 1000).toFixed(1).replace(".", ",")
+      const kmValue = tx.distanceMeters !== null
+        ? (tx.distanceMeters / 1000).toFixed(3).replace(/0+$/, "").replace(/\.$/, "").replace(".", ",")
         : "";
       setKm(kmValue);
     })();
