@@ -47,7 +47,7 @@ O proprietário escolheu receber uma **primeira estimativa de margem** já no re
 
 ### 1B · Repasses e composição dos ganhos
 
-[Validar em aparelho](QA_REPASSES.md) o caminho de entrada para turno e o caminho de turno para recebimento. O detalhamento opcional soma base, excedentes e adicionais. Um depósito de R$ 200 que cobre turnos de R$ 80 e R$ 120 deve acrescentar exatamente R$ 200 ao caixa. Conferir também parcelas entre meses. Antes de encerrar a etapa, observar como a plataforma agrupa depósitos e se o fluxo evita redigitação.
+[Validar em aparelho](QA_REPASSES.md) o caminho de entrada para turno e o caminho de turno para recebimento. O detalhamento opcional soma base, excedentes e adicionais. Um depósito de R$ 200 que cobre turnos de R$ 80 e R$ 120 deve acrescentar exatamente R$ 200 ao caixa. Conferir também parcelas entre meses. O proprietário confirmou que recebe uma entrada por turno. Priorizar a gravação conjunta na tela do lançamento. Validar se o cadastro aproveita km e valor sem redigitação. Manter o rateio para exceções.
 
 ### 1C · Aprender com o uso do veículo
 

@@ -1,4 +1,6 @@
-import { createPaidEntry } from "@/src/db/payments";
+import { EntryShift } from "@/src/ui/shifts/EntryShift";
+import { units } from "@/src/ui/shifts/fields";
+import { createPaidEntry, type PaymentTarget } from "@/src/db/payments";
 import { visibleTransactionNotes } from "@/src/db/bankProvenance";
 import {
   getTransactionById,
@@ -98,6 +100,8 @@ export default function NewEntry() {
   const isEditing = Number.isFinite(editingId) && editingId !== null;
 
   const shiftId = !isEditing ? params.shiftId : undefined;
+  const scroll = useRef<KeyboardAwareScrollView>(null);
+  const offset = useRef(0);
   const saving = useRef(false);
   const [nextStep, setNextStep] = useState<"none" | "link" | "create">("none");
   const [linked, setLinked] = useState(false);
@@ -242,7 +246,13 @@ export default function NewEntry() {
     ]).start();
   }, [slideY, fade]);
 
-  async function handleSave() {
+  const inline =
+    !isEditing &&
+    !shiftId &&
+    type === "income" &&
+    incomeCategory === "delivery" &&
+    nextStep !== "none";
+  async function handleSave(target?: PaymentTarget) {
     if (!title.trim()) {
       Alert.alert("Erro", "Por favor, insira um título para a transação.");
       return;
@@ -297,6 +307,15 @@ export default function NewEntry() {
           }
         }
       }
+      if (inline && !target) throw Error("Escolha ou preencha o turno.");
+      const meters = inline ? units(km, 3, "Distância") : kmToMeters(km);
+      if (
+        target &&
+        typeof target !== "string" &&
+        (target.shift.grossCents !== cents ||
+          (meters !== null && target.shift.distanceMeters !== meters))
+      )
+        throw Error("Atualize a prévia do turno.");
       const base = {
         dateISO,
         amountCents: cents,
@@ -309,11 +328,11 @@ export default function NewEntry() {
               ...base,
               type,
               category: incomeCategory,
-              distanceMeters: kmToMeters(km),
+              distanceMeters: meters,
             }
           : { ...base, type, category: expenseCategory, distanceMeters: null };
-      if (shiftId) {
-        await createPaidEntry(db, payload, shiftId);
+      if (target || shiftId) {
+        await createPaidEntry(db, payload, target ?? shiftId!);
       } else {
         const id = isEditing
           ? editingId!
@@ -364,6 +383,7 @@ export default function NewEntry() {
           ]}
         >
           <KeyboardAwareScrollView
+            ref={scroll}
             enableOnAndroid
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
@@ -582,7 +602,7 @@ export default function NewEntry() {
                       [
                         ["none", "Só lançamento"],
                         ["create", "Novo turno"],
-                        ["link", "Vincular turnos"],
+                        ["link", "Vincular turno"],
                       ] as const
                     ).map(([key, name]) => (
                       <Pressable
@@ -664,27 +684,52 @@ export default function NewEntry() {
                 placeholderTextColor="rgba(255,255,255,0.45)"
               />
             </View>
-            <Pressable
-              style={({ pressed }) => [
-                styles.saveButton,
-                !canSave && { opacity: 0.5 },
-                pressed && { opacity: 0.6, transform: [{ scale: 0.97 }] },
-              ]}
-              onPress={handleSave}
-              disabled={!canSave}
-            >
-              <Text style={styles.saveButtonText}>
-                {shiftId
-                  ? "Registrar entrada e vincular"
-                  : type === "income" &&
-                      incomeCategory === "delivery" &&
-                      nextStep !== "none"
-                    ? "Salvar entrada e continuar"
-                    : isEditing
-                      ? "Salvar Alterações"
-                      : "Salvar"}
-              </Text>
-            </Pressable>
+            {inline ? (
+              <View
+                style={{ gap: 12 }}
+                onLayout={(e) => {
+                  offset.current = e.nativeEvent.layout.y;
+                }}
+              >
+                <EntryShift
+                  key={nextStep}
+                  mode={nextStep}
+                  dateISO={dateISO}
+                  cents={cents}
+                  km={km}
+                  save={handleSave}
+                  scroll={(y) =>
+                    scroll.current?.scrollToPosition(
+                      0,
+                      offset.current + y,
+                      false,
+                    )
+                  }
+                />
+              </View>
+            ) : (
+              <Pressable
+                style={({ pressed }) => [
+                  styles.saveButton,
+                  !canSave && { opacity: 0.5 },
+                  pressed && { opacity: 0.6, transform: [{ scale: 0.97 }] },
+                ]}
+                onPress={() => handleSave()}
+                disabled={!canSave}
+              >
+                <Text style={styles.saveButtonText}>
+                  {shiftId
+                    ? "Registrar entrada e vincular"
+                    : type === "income" &&
+                        incomeCategory === "delivery" &&
+                        nextStep !== "none"
+                      ? "Salvar entrada e continuar"
+                      : isEditing
+                        ? "Salvar Alterações"
+                        : "Salvar"}
+                </Text>
+              </Pressable>
+            )}
           </KeyboardAwareScrollView>
         </Animated.View>
       </KeyboardAvoidingView>

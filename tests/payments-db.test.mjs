@@ -144,3 +144,30 @@ test("reversão de lote libera o repasse importado sem tocar na parcela manual",
   assert.deepEqual(payments, [{ shiftId: shift.id, transactionId: manualId, amountCents: 3000 }]);
   assert.deepEqual(receipts.map(r => r.id), [manualId]);
 });
+
+test("o lançamento salva o turno novo e o vínculo juntos ou desfaz tudo", async (t) => {
+  const db = await setup(t);
+  const novo = { ...shift, id: "novo" };
+  await assert.rejects(createPaidEntry(db, entry, { shift: novo, mode: "create" }));
+  assert.equal((await listTransactions(db)).length, 0);
+  assert.equal((await loadPayments(db)).shifts.length, 1);
+  const id = await createPaidEntry(db, { ...entry, amountCents: 8000 }, { shift: novo, mode: "create" });
+  await assert.rejects(createPaidEntry(db, { ...entry, amountCents: 8000 }, { shift: novo, mode: "create" }));
+  const data = await loadPayments(db);
+  assert.equal(data.shifts.length, 2);
+  assert.equal(data.receipts.length, 1);
+  assert.deepEqual(data.payments, [{ shiftId: "novo", transactionId: id, amountCents: 8000 }]);
+});
+
+test("encerrar turno ativo pelo lançamento mantém o histórico e impede nova gravação", async (t) => {
+  const db = await setup(t);
+  await saveShift(db, { ...shift, id: "ativo", endAt: null, grossCents: null }, "create");
+  const close = { shift: { ...shift, id: "ativo" }, mode: "close" };
+  const input = { ...entry, amountCents: 8000 };
+  await createPaidEntry(db, input, close);
+  await assert.rejects(createPaidEntry(db, input, close));
+  const data = await loadPayments(db);
+  assert.equal(data.shifts.find(s => s.id === "ativo").revision, 2);
+  assert.equal(data.receipts.length, 1);
+  assert.equal(data.payments[0].shiftId, "ativo");
+});
