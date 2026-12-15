@@ -125,3 +125,9 @@ Também foram atualizadas dependências transitivas dentro das faixas permitidas
 
 - **Aplicativo.** Quatro alertas altos estão na cadeia de navegação presente no bundle. `expo-router` e `@react-navigation/core` usam `query-string`, que depende de `decode-uri-component`. URLs malformadas podem consumir CPU durante a decodificação. A presença do módulo não comprova exploração no app. Reavaliar links externos e acompanhar correção compatível antes de distribuir publicamente. Evitar trocar de SDK automaticamente.
 - **Ferramentas.** Os outros três altos são `tar` (extração), `image-size` (Metro) e `postcss` (configuração Metro). Nenhum apareceu no mapa Android. A série 7 do tar ainda tem avisos de extração de links e consumo de recursos. Usar apenas o template local `expo/template.tgz` fornecido pelo pacote com integridade registrada no lockfile, em ambiente descartável, sem templates externos ou arquivos não confiáveis. Rever a correção quando o CLI suportar uma versão segura. Esses riscos continuam abertos mesmo com a CI verde.
+
+## Sessão Android após a correção do prebuild · PR #18
+
+O proprietário relatou restauração de backup com histórico até meados de agosto, importações mensais de agosto a novembro e retorno de uma decisão de não importar. Em dezembro, uma divergência entre linhas do próprio arquivo interrompeu a leitura antes do SQLite. Versão exata instalada, aparelho e conteúdo das linhas não confirmados. Não solicitar CSV real para reproduzir.
+
+A correção separa conflitos internos antes da fila e preserva o bloqueio de divergências com o banco. [Roteiro e alternativa para o APK anterior](QA_BUILD_ANDROID_NUBANK.md#5-identificador-repetido-no-mesmo-csv). A confirmação em aparelho segue pendente. A sessão relatada não comprova todos os casos do Gate B.

@@ -6,7 +6,7 @@ import { parseBackupFile } from "../src/domain/backupValidation.ts";
 import { replaceTransactions } from "../src/db/restoreCore.ts";
 import { previewBankBatchReversalCore } from "../src/db/bankBatchRollback.ts";
 import { migrateDatabase } from "../src/db/migrations.ts";
-import { parseNubankAccountCsv } from "../src/domain/nubankCsv.ts";
+import { parseNubankAccountCsv, inspectNubankAccountCsv, resolveNubankConflicts } from "../src/domain/nubankCsv.ts";
 import {
   stageNubankRowsCore, listBankImportItemsCore, countPendingCore,
   reviewBankItemCore, undoBankReviewCore, getPendingCategoryGroupCore,
@@ -382,4 +382,21 @@ test("arquivos de QA Android reconstituem o lançamento v1 e deixam quatro linha
   assert.equal(backup.bankImportBatches[0].originalCount, 5);
   assert.equal(backup.bankImportRows.find(row => row.sourceId === "teste-0002").transactionId, 17);
   assert.deepEqual(backup.transactions, oldBackup.transactions);
+});
+
+test("conflitos do arquivo não alteram novembro nem liberam uma versão divergente já salva", async t => {
+  const { sqlite, db } = setup(t);
+  await migrateDatabase(db);
+  const stage = rows => atomic(sqlite, () => stageNubankRowsCore(db, rows));
+  await stage(parseNubankAccountCsv(header + debit(1,"10.00","Loja")));
+  const review = inspectNubankAccountCsv(header + debit(2,"5.00","Posto","01/12/2026") +
+    debit(3,"12.00","Loja","02/12/2026") + debit(3,"13.00","Loja","02/12/2026"));
+  assert.equal((await stage(resolveNubankConflicts(review,[null]))).created, 1);
+  assert.equal((await stage(resolveNubankConflicts(review,[4]))).created, 1);
+  assert.equal((await stage(resolveNubankConflicts(review,[4]))).repeated, 2);
+  await assert.rejects(stage(resolveNubankConflicts(review,[3])), /Conflito/);
+  assert.deepEqual(sqlite.prepare("SELECT amountCents FROM bank_import_rows ORDER BY id").all()
+    .map(r => r.amountCents), [1000,500,1300]);
+  assert.equal(await countPendingCore(db), 3);
+  assert.equal(countActive(sqlite), 0);
 });

@@ -131,7 +131,10 @@ function suggestions(key: string, type: TransactionType) {
   if (/\bMOTTU\b/.test(key)) return { category: "vehicle" as const, action: null };
   return { category: null, action: null };
 }
-export function parseNubankAccountCsv(csv: string): NubankAccountRow[] {
+type CsvVariant = { row: NubankAccountRow; lines: number[] };
+export type NubankCsvReview = { rows: NubankAccountRow[]; conflicts: CsvVariant[][] };
+
+export function inspectNubankAccountCsv(csv: string): NubankCsvReview {
   const records = parseCsvRecords(csv);
   if (!records.length) throw new Error("Arquivo CSV vazio.");
   const header = records[0].fields.map(normalize);
@@ -143,7 +146,7 @@ export function parseNubankAccountCsv(csv: string): NubankAccountRow[] {
   if (header.length !== 4 || indices.includes(-1) || new Set(header).size !== 4) {
     throw new Error("Formato inválido. Exige Data, Valor, Identificador e Descrição.");
   }
-  const seen = new Map<string, NubankAccountRow>(), rows: NubankAccountRow[] = [];
+  const groups = new Map<string, Map<string, CsvVariant>>();
   for (const { fields, line } of records.slice(1)) {
     if (fields.length !== 4) throw new Error("Colunas incorretas na linha " + line + ".");
     const [date, value, id, desc] = indices.map((i) => fields[i].trim());
@@ -160,15 +163,44 @@ export function parseNubankAccountCsv(csv: string): NubankAccountRow[] {
       type: amount.type, description: label, merchantKey: key,
       suggestedCategory: suggestion.category, suggestedAction: suggestion.action,
     };
-    const prior = seen.get(id);
-    if (prior) {
-      if (JSON.stringify(prior) !== JSON.stringify(row)) {
-        throw new Error("Identificador repetido com dados diferentes na linha " + line + ".");
-      }
-      continue;
-    }
-    seen.set(id, row); rows.push(row);
+    const variants = groups.get(id) ?? new Map<string, CsvVariant>();
+    const signature = JSON.stringify(row);
+    const prior = variants.get(signature);
+    if (prior) prior.lines.push(line);
+    else variants.set(signature, { row, lines: [line] });
+    groups.set(id, variants);
   }
-  if (!rows.length) throw new Error("Extrato sem movimentações.");
+  if (!groups.size) throw new Error("Extrato sem movimentações.");
+  const review: NubankCsvReview = { rows: [], conflicts: [] };
+  for (const variants of groups.values()) {
+    const entries = Array.from(variants.values());
+    if (entries.length === 1) review.rows.push(entries[0].row);
+    else review.conflicts.push(entries);
+  }
+  return review;
+}
+
+// Um ID bancário só pode ter uma origem. null significa deixar o grupo fora da fila.
+export function resolveNubankConflicts(review: NubankCsvReview, choices: readonly (number | null)[]) {
+  if (choices.length !== review.conflicts.length) throw new Error("Confira todos os conflitos.");
+  const rows = [...review.rows];
+  for (const [index, group] of review.conflicts.entries()) {
+    const line = choices[index];
+    if (line === null) continue;
+    const selected = group.find(v => v.lines[0] === line);
+    if (!selected) throw new Error("Linha inválida para este conflito.");
+    rows.push(selected.row);
+  }
+  return rows;
+}
+
+// Consumidores sem uma etapa de revisão continuam exigindo um arquivo inequívoco.
+export function parseNubankAccountCsv(csv: string): NubankAccountRow[] {
+  const { rows, conflicts } = inspectNubankAccountCsv(csv);
+  if (conflicts.length) {
+    const [first, second] = conflicts[0];
+    throw new Error("Identificador repetido com dados diferentes nas linhas " +
+      first.lines[0] + " e " + second.lines[0] + ".");
+  }
   return rows;
 }

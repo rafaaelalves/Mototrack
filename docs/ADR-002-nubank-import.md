@@ -23,7 +23,7 @@ Popular o Mototrack a partir de CSV da **conta Nubank**, sem digitar manualmente
 1. `Configurações → Importar e revisar CSV`.
 2. Selecionar arquivo da conta via DocumentPicker; validação integral **antes** da gravação.
 3. Importação cria registros `pending` na fila SQLite v2; o dashboard permanece inalterado.
-4. Mesmo ID exportado outra vez não gera novo registro. Conflitos de IDs com campos divergentes bloqueiam o lote.
+4. Mesmo ID exportado outra vez não gera novo registro. Dentro de um CSV, versões divergentes do mesmo ID exigem escolher uma ou deixar o grupo inteiro fora antes de preparar a fila. Conflito com uma origem já salva continua bloqueando o lote com rollback.
 5. Revisão por movimentação com data, tipo, valor, descrição sanitizada, sugestões e alerta de coincidência com transação manual.
 6. Escolher uma ação: **importar**, **transferência** (não conta em receitas/despesas), **ignorar** (não conta) ou **adiar** (continua pendente).
 7. Categorias de entradas são obrigatórias e não são inferidas automaticamente. Regras e heurísticas sugerem, sem lançar nada sem confirmação.

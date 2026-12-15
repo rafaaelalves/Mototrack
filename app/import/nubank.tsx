@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import {
-  ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet,
+  ActivityIndicator, Alert, FlatList, Pressable, ScrollView, StyleSheet,
   Text, View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -30,6 +30,7 @@ import {
   saveImportRecoveryBackup, saveCancellationRecoveryBackup,
   saveReversalRecoveryBackup,
 } from "@/src/services/backupFile";
+import { resolveNubankConflicts, type NubankCsvReview } from "@/src/domain/nubankCsv";
 import { selectNubankAccountCsv } from "@/src/services/nubankImportFile";
 
 const money = (v:number) => (v/100).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
@@ -76,6 +77,8 @@ export default function NubankImport() {
   const mergedVersion = useRef(0);
   const excludedVersion = useRef(0);
   const [busy,setBusy]=useState(false);
+  const [review,setReview]=useState<NubankCsvReview|null>(null);
+  const [choices,setChoices]=useState<(number|null)[]>([]);
   const [notice,setNotice]=useState("");
   const [showHistory,setShowHistory]=useState(false);
   const [eventBatch,setEventBatch]=useState<number|null>(null);
@@ -139,23 +142,41 @@ export default function NubankImport() {
     }
     finally{setBusy(false);}
   }
+  async function prepareFile(file:NubankCsvReview, decisions:(number|null)[]){
+    const rows=resolveNubankConflicts(file,decisions);
+    const skipped=decisions.filter(line=>line===null).length;
+    const suffix=skipped ? " Grupos deixados fora da fila: "+skipped+". Guarde o CSV para conferi-los." : "";
+    const result=await stageNubankImport(db,rows);
+    setReview(null);
+    setChoices([]);
+    setSelectedId(null);
+    setFilter("exceptions");
+    setVisibleLimit(20);
+    if (result.batchCreatedAt === null) {
+      setNotice("As movimentações selecionadas já são conhecidas. Nenhum novo extrato foi aberto."+suffix);
+      return;
+    }
+    await reload(result.batchCreatedAt);
+    setNotice(result.created+" movimentações novas; "+result.repeated+" já conhecidas."+suffix);
+  }
   async function chooseFile(){
     if(busy)return;
     setBusy(true);
     try{
-      const rows=await selectNubankAccountCsv();
-      if(!rows)return;
-      const result=await stageNubankImport(db,rows);
-      setSelectedId(null);
-      setFilter("exceptions");
-      setVisibleLimit(20);
-      if (result.batchCreatedAt === null) {
-        setNotice("Todas as movimentações deste arquivo já são conhecidas. Nenhum novo extrato foi aberto.");
-        return;
-      }
-      await reload(result.batchCreatedAt);
-      setNotice(result.created+" movimentações novas; "+result.repeated+" já conhecidas.");
+      const file=await selectNubankAccountCsv();
+      if(!file)return;
+      if(file.conflicts.length){
+        setChoices([]);
+        setReview(file);
+      } else await prepareFile(file,[]);
     }catch(e){Alert.alert("Extrato não importado",errorText(e));}
+    finally{setBusy(false);}
+  }
+  async function confirmFile(){
+    if(!review||busy)return;
+    setBusy(true);
+    try{await prepareFile(review,choices);}
+    catch(e){Alert.alert("Não foi possível preparar a fila",errorText(e));}
     finally{setBusy(false);}
   }
   function approveReady(){
@@ -378,6 +399,61 @@ export default function NubankImport() {
     filter==="all"||(filter==="ready"?x.status==="ready":x.status!=="ready"));
   const picked=batches.find(b=>b.createdAt===batchId);
   const opts=current?.type==="income"?IncomeCategoryOptions:ExpenseCategoryOptions;
+
+  if(review){
+    const group=review.conflicts[choices.length];
+    const selected=choices.filter(line=>line!==null).length;
+    const count=review.rows.length+selected;
+    return (
+      <SafeAreaView style={styles.page}>
+        <View style={styles.header}>
+          <Text style={styles.section}>Conferir identificadores</Text>
+          <Pressable disabled={busy} onPress={()=>{setReview(null);setChoices([]);}}>
+            <Text style={styles.link}>Cancelar</Text>
+          </Pressable>
+        </View>
+        {group ? (
+          <FlatList key={choices.length} contentContainerStyle={styles.body}
+            data={group} keyExtractor={item=>String(item.lines[0])}
+            ListHeaderComponent={<View style={styles.block}>
+              <Text style={styles.section}>Conflito {choices.length+1} de {review.conflicts.length}</Text>
+              <Text style={styles.muted}>Estas linhas do mesmo CSV têm o mesmo identificador e dados diferentes. Escolha uma versão para revisar ou deixe o grupo de fora. Nada foi gravado.</Text>
+              <Text style={styles.hint}>Se forem operações distintas, confira o extrato antes de registrar separadamente as que ficarem de fora.</Text>
+              <Pressable style={styles.chip} onPress={()=>setChoices([...choices,null])}>
+                <Text style={styles.actionText}>Deixar este grupo de fora</Text>
+              </Pressable>
+              {choices.length>0 && <Pressable onPress={()=>setChoices(choices.slice(0,-1))}>
+                <Text style={styles.link}>Voltar ao conflito anterior</Text>
+              </Pressable>}
+            </View>}
+            renderItem={({item:{row,lines}})=>(
+              <View style={styles.block}>
+                <Text style={styles.hint}>Linha {lines[0]} · {dateBr(row.dateISO)}{lines.length>1?" · "+lines.length+" ocorrências":""}</Text>
+                <Text style={styles.compareTitle}>{row.description}</Text>
+                <Text style={styles.value}>{row.type==="income"?"Entrada":"Saída"} de {money(row.amountCents)}</Text>
+                <Pressable style={styles.chip} onPress={()=>setChoices([...choices,lines[0]])}>
+                  <Text style={styles.actionText}>Usar somente a linha {lines[0]}</Text>
+                </Pressable>
+              </View>
+            )}
+          />
+        ) : (
+          <ScrollView contentContainerStyle={styles.body}>
+            <Text style={styles.section}>Antes de preparar a fila</Text>
+            <Text style={styles.muted}>Sem conflito no arquivo: {review.rows.length}. Versões escolhidas: {selected}. Grupos deixados de fora: {choices.length-selected}.</Text>
+            <Text style={styles.muted}>Guarde o CSV original. As versões não escolhidas ficam fora da fila. Movimentações já conhecidas serão verificadas antes de prosseguir.</Text>
+            {count>0 ? <Pressable disabled={busy} style={styles.primary} onPress={()=>{void confirmFile();}}>
+              <Text style={styles.primaryText}>Continuar para revisão ({count})</Text>
+            </Pressable> : <Text style={styles.warning}>Nenhuma linha selecionada. Volte ou cancele.</Text>}
+            {busy && <ActivityIndicator color="#FFB35A"/>}
+            <Pressable disabled={busy} onPress={()=>setChoices(choices.slice(0,-1))}>
+              <Text style={styles.link}>Voltar ao conflito anterior</Text>
+            </Pressable>
+          </ScrollView>
+        )}
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.page}>

@@ -66,3 +66,28 @@ Registrar identificador da build, commit e perfil. Verificar o pacote do artefat
 ## 4. Registrar a sessão
 
 Executar o [Gate B](RELEASE_CRITERIA.md#gate-b). Para cada falha, anotar a sequência mínima e o efeito nos totais. Remover identificadores e dados financeiros de qualquer evidência compartilhada. Se a instalação estiver bloqueada, indicar a causa, o commit pendente e quais cenários ainda precisam de aparelho.
+
+## 5. Identificador repetido no mesmo CSV
+
+A mensagem “Identificador repetido com dados diferentes na linha 18” do APK anterior ocorre **antes da consulta ao banco**. O arquivo contém ao menos duas linhas com o mesmo ID e dados interpretados diferentes. Isso não identifica qual operação é legítima. Não edite IDs, nem apague o histórico ou restaure outro backup para contornar essa mensagem.
+
+### Usar o APK anterior sem enviar dados bancários
+
+Na pasta do projeto atualizado, com Node 22.24.0, execute localmente. Substitua o caminho pelo arquivo original em uma pasta privada fora do Git. O comando não requer rede nem instalação de pacotes.
+
+```sh
+node --experimental-strip-types scripts/separar-extrato.mjs "CAMINHO/dezembro.csv"
+```
+
+O utilitário informa os números das linhas de cada grupo. Cria ao lado do original uma cópia `dezembro-sem-conflitos.csv` para a revisão normal. Todas as versões divergentes, inclusive a primeira, ficam de fora. A cópia contém dados bancários e deve permanecer privada. Se não houver conflito ou não restarem movimentos, nenhuma cópia será gerada. O utilitário não acessa o banco do app. Confira separadamente no original as linhas indicadas e compare com o histórico antes de lançar algo manualmente.
+
+### Validar a correção em um APK atualizado
+
+Em base de teste vazia, use [o exemplo fictício de dezembro](../tests/fixtures/qa-dezembro.csv). O exemplo simula compra e estorno, sem inferir a causa no arquivo real.
+
+1. Selecionar o arquivo. Conferir saídas e entradas de R$ 20 nas linhas 2 e 18. Cancelar. Nenhum lote novo.
+2. Selecionar novamente, deixar o grupo de fora e continuar. Esperar 15 itens na fila. Nenhuma criação de transações até aprovar.
+3. Repetir escolhendo apenas a linha 18. Esperar uma nova pendência e 15 conhecidas. Repetir a mesma escolha e conferir zero novas.
+4. Escolher a linha 2 depois da 18. Esperar conflito com a origem gravada, sem alterar o lote nem criar outra transação.
+
+A revisão preserva a regra de uma origem por ID. Se duas operações distintas compartilham o ID, apenas uma pode ser vinculada ao arquivo. Conferir a outra separadamente. Guarde o CSV, pois linhas deixadas de fora não são gravadas no histórico.
