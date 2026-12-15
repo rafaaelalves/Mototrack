@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { previewBankBatchReversalCore, reverseBankBatchCore } from "../src/db/bankBatchRollback.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
@@ -6,7 +8,7 @@ import { parseBackupFile } from "../src/domain/backupValidation.ts";
 import { replaceTransactions } from "../src/db/restoreCore.ts";
 import { parseNubankAccountCsv } from "../src/domain/nubankCsv.ts";
 import {
-  analyzeSmartBatchCore, createReadyPreview, approveReadyBatchCore,
+  categorizePendingGroupCore, analyzeSmartBatchCore, createReadyPreview, approveReadyBatchCore,
   mergeExistingBankRowCore, unmergeBankRowCore, skipBankRowCore, rememberCategoryGroupCore,
   reopenExcludedBankRowCore, listExcludedBankRowsCore,
   listImportBatchesCore, listBankImportItemsCore, stageNubankRowsCore,
@@ -218,4 +220,67 @@ test("migração v3→v4 conserva dados e adiciona estado mesclado",async t=>{
   assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM bank_import_rows").get().n,5);
   assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM bank_import_batches").get().n,1);
   assert.ok(sql.prepare("PRAGMA table_info(bank_import_rows)").all().some(c=>c.name==="resolutionReason"));
+});
+
+const readCsv = name => parseNubankAccountCsv(
+  readFileSync(new URL("./fixtures/qa-" + name + ".csv", import.meta.url), "utf8")
+);
+
+test("Gate B: CSV de referência preserva manual, totais e vínculo após reversão", async t => {
+  const { sql, db } = setup(t);
+  await migrateDatabase(db);
+  await db.runAsync(
+    "INSERT INTO transactions(dateISO,type,amountCents,title,category,notes,createdAt,updatedAt) VALUES (?,?,?,?,?,?,?,?)",
+    ["2026-05-02", "expense", 3000, "Compra de teste", "other", "QA manual", 10, 10]
+  );
+  const manual = () => sql.prepare("SELECT * FROM transactions WHERE id=1").get();
+  const before = manual();
+  const total = () => sql.prepare("SELECT SUM(amountCents) AS n FROM transactions WHERE deletedAt IS NULL").get().n;
+  const stage = () => atomic(sql, () => stageNubankRowsCore(db, readCsv("nubank-conta")));
+  const { batchCreatedAt } = await stage();
+  const analyze = () => analyzeSmartBatchCore(db, batchCreatedAt);
+  const a = await analyze();
+  assert.deepEqual([a.count, a.ready, a.duplicate, a.category, a.nonAccounting, a.expenseCents], [5,2,1,1,1,2800]);
+  await atomic(sql, () => mergeExistingBankRowCore(db, a.items.find(r => r.status === "duplicate").id, 1));
+  assert.equal(total(), 3000);
+  const preview = createReadyPreview(await analyze());
+  await atomic(sql, () => approveReadyBatchCore(db, preview));
+  assert.equal((await stage()).created, 0);
+  assert.equal(total(), 5800);
+  const reversal = await previewBankBatchReversalCore(db, batchCreatedAt);
+  assert.equal(reversal.eligible.length, 2);
+  await atomic(sql, () => reverseBankBatchCore(db, reversal));
+  assert.equal((await stage()).created, 0);
+  assert.equal(total(), 3000);
+  assert.deepEqual(manual(), before);
+  const [batch] = await listImportBatchesCore(db);
+  assert.deepEqual([batch.merged, batch.reverted, batch.pending], [1,2,2]);
+});
+
+test("Gate B: dois CSV sobrepostos isolam classificação e preservam coincidências internas", async t => {
+  const { sql, db } = setup(t);
+  await migrateDatabase(db);
+  const stage = name => atomic(sql, () => stageNubankRowsCore(db, readCsv(name)));
+  const first = await stage("longo-a");
+  const second = await stage("sobreposto-b");
+  assert.deepEqual([first.created, second.created, second.repeated], [120, 6, 2]);
+  const analyze = batch => analyzeSmartBatchCore(db, batch.batchCreatedAt);
+  const a = await analyze(first);
+  assert.deepEqual([a.count, a.category, a.duplicate], [120,118,2]);
+  const b = await analyze(second);
+  assert.equal(b.category, 6);
+  const row = a.items.find(r => r.merchantKey === "DEBIT:VITRINE NORTE");
+  const n = await atomic(sql, () => categorizePendingGroupCore(db, row.id, "food", "exact"));
+  assert.equal(n, 60);
+  const changed = await analyze(first);
+  assert.deepEqual([changed.ready, changed.category, changed.duplicate], [60,58,2]);
+  assert.deepEqual(await analyze(second), b);
+  assert.equal(active(sql), 0);
+  assert.equal((await stage("longo-a")).created, 0);
+  assert.equal((await stage("sobreposto-b")).created, 0);
+});
+
+test("Gate B: rejeita arquivos de fatura e de conta com data inválida", () => {
+  assert.throws(() => readCsv("fatura"), /CSV é da fatura/);
+  assert.throws(() => readCsv("data-invalida"), /Data inexistente na linha 2/);
 });
