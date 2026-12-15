@@ -8,9 +8,11 @@ on:
       - feat/nubank-import-history-rollback
       - feat/nubank-smart-review
       - fix/phase0-consolidacao
+      - feat/phase1-turnos-custos
   pull_request:
     branches:
       - docs/planejamento-margem-turno
+      - fix/phase0-consolidacao
       - develop
       - integration/phase0
   workflow_dispatch:

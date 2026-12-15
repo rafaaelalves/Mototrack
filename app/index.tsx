@@ -28,6 +28,7 @@ import {
   CaretRightIcon,
   GearSixIcon,
   MinusCircleIcon,
+  MotorcycleIcon,
   PlusCircleIcon,
 } from "phosphor-react-native";
 import { useCallback, useMemo, useState } from "react";
@@ -356,12 +357,22 @@ export default function Index() {
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <View style={styles.brandRow}>
-          <View>
+          <View style={{ flex: 1 }}>
             <Text style={styles.brandText}>Mototrack</Text>
             <Text style={styles.brandSubtitle}>Seu resumo financeiro</Text>
           </View>
 
           <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Turnos e custos da moto"
+            onPress={() => router.push("/shifts")}
+            style={({ pressed }) => [styles.shiftsButton, pressed && { opacity: 0.7 }]}
+          >
+            <MotorcycleIcon size={21} weight="duotone" color="#FFB35A" />
+            <Text style={styles.shiftsLabel}>Turnos</Text>
+          </Pressable>
+          <Pressable
+            accessibilityLabel="Configurações"
             style={({ pressed }) => [
               styles.settingsButton,
               pressed && { opacity: 0.6, transform: [{ scale: 0.97 }] },
@@ -915,6 +926,17 @@ export const styles = StyleSheet.create({
     textTransform: "capitalize",
     color: "rgba(255,255,255,0.90)",
   },
+  shiftsButton: {
+    flexDirection: "row",
+    gap: 7,
+    alignItems: "center",
+    minHeight: 44,
+    paddingHorizontal: 12,
+    marginRight: 4,
+    backgroundColor: "rgba(255,179,90,0.11)",
+    borderRadius: 14,
+  },
+  shiftsLabel: { fontSize: 14, fontWeight: "800", color: "#FFCA8B" },
   settingsButton: {
     padding: 8,
   },

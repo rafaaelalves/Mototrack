@@ -1,3 +1,4 @@
+import { parseShiftData, type ShiftData } from "./shifts.ts";
 import type { Transaction } from "./transaction";
 
 /**
@@ -51,7 +52,8 @@ export type BankImportEventBackup = {
   occurredAt: number;
 };
 export type BackupFile = {
-  version: 1 | 2 | 3 | 4;
+  version: 1 | 2 | 3 | 4 | 5;
+  shiftData: ShiftData;
   exportedAt: number;
   transactions: Transaction[];
   bankImportRows: BankImportBackupRow[];
@@ -319,8 +321,8 @@ function parseBankEvent(value: unknown, index: number): BankImportEventBackup {
  */
 export function parseBackupFile(input: unknown): BackupFile {
   const file = objectAt(input, "O backup");
-  if (file.version !== 1 && file.version !== 2 && file.version !== 3 && file.version !== 4) {
-    throw new Error("Versão de backup incompatível. Esperadas: 1, 2, 3 ou 4.");
+  if (file.version !== 1 && file.version !== 2 && file.version !== 3 && file.version !== 4 && file.version !== 5) {
+    throw new Error("Versão de backup incompatível. Esperadas: 1, 2, 3, 4 ou 5.");
   }
   const exportedAt = integerAt(file.exportedAt, "Data de exportação");
   if (!Array.isArray(file.transactions)) {
@@ -338,8 +340,20 @@ export function parseBackupFile(input: unknown): BackupFile {
     ids.add(transaction.id);
     return transaction;
   });
+  const shiftData: ShiftData = file.version === 5
+    ? parseShiftData(file.shiftData)
+    : { vehicles: [], shifts: [], revisions: [] };
+  // Alterações e exclusões lógicas deixam o custo pendente de revisão.
+  // Preservar a foto original, inclusive nas revisões anteriores.
+  for (const shift of [...shiftData.shifts, ...shiftData.revisions]) {
+    for (const cost of shift.costs) {
+      if (cost.transactionId !== null && !ids.has(cost.transactionId)) {
+        throw new Error("Gasto do turno aponta para lançamento ausente no backup.");
+      }
+    }
+  }
   if (file.version === 1) {
-    return { version: 1, exportedAt, transactions, bankImportRows: [], bankImportRules: [], bankImportBatches: [], bankImportEvents: [] };
+    return { version: 1, exportedAt, transactions, shiftData, bankImportRows: [], bankImportRules: [], bankImportBatches: [], bankImportEvents: [] };
   }
   if (!Array.isArray(file.bankImportRows) || !Array.isArray(file.bankImportRules)) {
     throw new Error("Backup v2 precisa conter a fila de extratos e as regras.");
@@ -389,7 +403,7 @@ export function parseBackupFile(input: unknown): BackupFile {
 
   if (file.version === 2) {
     return {
-      version: 2, exportedAt, transactions, bankImportRows: rows,
+      version: 2, exportedAt, transactions, shiftData, bankImportRows: rows,
       bankImportRules: rules, bankImportBatches: [], bankImportEvents: [],
     };
   }
@@ -423,7 +437,7 @@ export function parseBackupFile(input: unknown): BackupFile {
     }
   }
   return {
-    version: file.version, exportedAt, transactions, bankImportRows: rows,
+    version: file.version, exportedAt, transactions, shiftData, bankImportRows: rows,
     bankImportRules: rules, bankImportBatches: batches, bankImportEvents: events,
   };
 }

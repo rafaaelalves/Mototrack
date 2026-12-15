@@ -7,7 +7,7 @@ import type { SQLiteDatabase } from "expo-sqlite";
  * antigo criado antes da adoção do PRAGMA user_version. Nunca apagamos
  * dados para "corrigir" uma migração.
  */
-export const DATABASE_VERSION = 4;
+export const DATABASE_VERSION = 5;
 
 const REQUIRED_LEGACY_COLUMNS = [
   "id",
@@ -224,6 +224,34 @@ export async function migrateDatabase(db: SQLiteDatabase): Promise<void> {
         CREATE INDEX IF NOT EXISTS idx_bank_import_link
           ON bank_import_rows(transactionId);
         PRAGMA user_version = 4;
+      `);
+    }
+
+    if (version.user_version < 5) {
+      // O retrato inclui as taxas e os gastos usados na ocasião. Só os
+      // vínculos atuais participam da restrição de uso único da despesa.
+      await db.execAsync(`
+        CREATE TABLE vehicles (
+          id TEXT PRIMARY KEY NOT NULL,
+          snapshot TEXT NOT NULL
+        );
+        CREATE TABLE work_shifts (
+          id TEXT PRIMARY KEY NOT NULL,
+          startAt INTEGER NOT NULL,
+          snapshot TEXT NOT NULL
+        );
+        CREATE TABLE shift_revisions (
+          shiftId TEXT NOT NULL REFERENCES work_shifts(id),
+          revision INTEGER NOT NULL CHECK (revision > 0),
+          snapshot TEXT NOT NULL,
+          PRIMARY KEY (shiftId, revision)
+        );
+        CREATE TABLE shift_links (
+          transactionId INTEGER PRIMARY KEY NOT NULL,
+          shiftId TEXT NOT NULL REFERENCES work_shifts(id)
+        );
+        CREATE INDEX idx_shift_links_shift ON shift_links(shiftId);
+        PRAGMA user_version = 5;
       `);
     }
 

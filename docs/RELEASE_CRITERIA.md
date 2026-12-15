@@ -1,5 +1,7 @@
 # Critérios de entrega · Fase 0 e importador Nubank
 
+**[Teste conjunto de dezembro e turnos](QA_TURNOS_ANDROID.md)** · A candidata combinada usa v5 e inclui 1A por solicitação do proprietário. A autorização de teste conjunto não encerra o Gate B. Para ela, testar também a migração v4 → v5 e os turnos. As referências ao JSON v4 abaixo descrevem a base da Fase 0.
+
 **14/12/2026 · Gates A, B e C pendentes.** A [análise da base](CURRENT_STATE.md) registra os resultados existentes. Cada aprovação vale para o commit examinado. Atualizar o registro quando uma correção alterar o candidato.
 
 ## Gate A · Candidato técnico
@@ -67,4 +69,4 @@ Registrar por cenário **commit, build, aparelho, Android, estado inicial, esper
 - [ ] Conferir a equivalência final dos PRs sobrepostos e obter aprovação do proprietário para integrar em `develop`. Fechamento de PRs anteriores e eventual release em `master` exigem autorização própria.
 - [ ] Documentar a versão, as cópias externas e como recuperar os dados se a atualização falhar. Um binário antigo pode recusar um banco mais recente. Validar o par app e backup compatível antes de considerar retorno à versão anterior.
 
-Se faltar aparelho, credencial ou autorização para a build, entregar a evidência técnica disponível, registrar o bloqueio e manter o Gate B pendente. A próxima fase de produto aguarda a conclusão deste marco.
+Se faltar aparelho, credencial ou autorização para a build, entregar a evidência técnica disponível, registrar o bloqueio e manter o Gate B pendente. A integração da candidata aguarda a conclusão deste marco.

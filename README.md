@@ -1,8 +1,8 @@
 # Mototrack
 
-Controle offline de ganhos, despesas e quilometragem para entregadores. O objetivo é responder duas perguntas do dia a dia. **Quanto entrou e saiu no mês? Quanto sobrou pelo trabalho em cada turno?** A primeira já orienta o painel. A segunda é a próxima entrega de produto planejada.
+Controle offline de ganhos, despesas e quilometragem para entregadores. O objetivo é responder duas perguntas do dia a dia. **Quanto entrou e saiu no mês? Quanto sobrou pelo trabalho em cada turno?** A primeira já orienta o painel. A segunda aparece em Turnos, com a estimativa detalhada de custos da moto.
 
-> **Situação em 14/12/2026** · Esta linha de trabalho reúne o painel, a Fase 0 e a revisão de extratos Nubank em avaliação. Há pendências de integridade e de testes no Android. A branch padrão é `master`. O código mais avançado analisado está no [PR #16](https://github.com/rafaaelalves/Mototrack/pull/16), seguido pela documentação do [#17](https://github.com/rafaaelalves/Mototrack/pull/17).
+> **Candidata de teste** · A branch `feat/phase1-turnos-custos` inclui o estorno de dezembro e a Fase 1A. [Preparar uma única instalação de teste](docs/QA_TURNOS_ANDROID.md). Guarde um backup externo antes da atualização para SQLite v5.
 
 | Quero entender… | Onde começar |
 |---|---|
@@ -15,16 +15,17 @@ Controle offline de ganhos, despesas e quilometragem para entregadores. O objeti
 ## O que existe nesta base
 
 - **Lançamentos.** Cadastro, edição, exclusão lógica, consulta por período e detalhes. Entradas distinguem entregas, salário e receita única. Há categorias de despesas, notas e distância opcional. Valores em centavos e distâncias em metros.
+- **Turnos.** Início imediato ou registro retroativo, perfil da moto, gastos diretos, margem estimada por hora e por km e histórico de correções. O fechamento não cria lançamentos no caixa.
 - **Painel.** Entradas, saídas e resultado registrado do mês, categorias, gráfico mensal e receitas de entregas da semana atual. A tendência extrapola apenas entregas. O resultado registrado depende dos lançamentos e pode diferir do saldo bancário.
-- **Backup local.** O candidato usa SQLite e JSON v4, com leitura de formatos anteriores. Restaurar substitui os dados. Há [casos de recuperação em aberto](docs/CURRENT_STATE.md#diagnóstico-do-candidato), inclusive após reimportar um CSV sobre um backup antigo.
+- **Backup local.** O candidato usa SQLite e JSON v5, com leitura de formatos anteriores. Restaurar substitui os dados. Há [casos de recuperação em aberto](docs/CURRENT_STATE.md#diagnóstico-do-candidato), inclusive após reimportar um CSV sobre um backup antigo.
 - **Importação experimental.** CSV da conta Nubank, análise de pendências, comparação de coincidências, classificação em grupo, confirmação explícita, histórico e reversão seletiva. Classificar guarda uma proposta de categoria. Mesclar vincula a origem a um registro existente. Confirmar uma nova inclusão cria o lançamento. A fatura do cartão tem outro formato e fica fora deste fluxo.
 
 ## Desenvolvimento local
 
-O projeto usa React Native, Expo SDK 54, Expo Router, TypeScript e `expo-sqlite`. Para testar o [PR #18](https://github.com/rafaaelalves/Mototrack/pull/18), use Git, Node 22.24.0 (arquivo `.nvmrc`) e npm com o lockfile do projeto.
+O projeto usa React Native, Expo SDK 54, Expo Router, TypeScript e `expo-sqlite`. Para testar a candidata combinada, use Git, Node 22.24.0 (arquivo `.nvmrc`) e npm com o lockfile do projeto.
 
 ```sh
-git clone --branch fix/phase0-consolidacao https://github.com/rafaaelalves/Mototrack.git
+git clone --branch feat/phase1-turnos-custos https://github.com/rafaaelalves/Mototrack.git
 cd Mototrack
 git rev-parse HEAD
 npm ci

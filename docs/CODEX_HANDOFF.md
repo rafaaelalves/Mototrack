@@ -1,4 +1,6 @@
-# Próxima tarefa de desenvolvimento · consolidar a Fase 0
+# Histórico da tarefa de desenvolvimento · consolidar a Fase 0
+
+**[Teste conjunto de dezembro e turnos](QA_TURNOS_ANDROID.md)** · O proprietário antecipou 1A para testar junto com dezembro. O texto abaixo registra a tarefa anterior. A próxima etapa é conferir o APK combinado, sem integrar branches nem iniciar 1B ou 1C.
 
 **Usar quando a implementação for solicitada.** O planejamento de 14/12/2026 termina na documentação. O objetivo da próxima tarefa é entregar um candidato técnico revisável para validar no Android. A Fase 1 permanece fora desse trabalho.
 

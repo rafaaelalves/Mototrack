@@ -1,5 +1,7 @@
 # Estado do Mototrack
 
+**[Teste conjunto de dezembro e turnos](QA_TURNOS_ANDROID.md)** · A candidata combinada inclui o [PR #18](https://github.com/rafaaelalves/Mototrack/pull/18) até d0970ae e a primeira entrega de turnos. SQLite e backup v5 leem os formatos anteriores. O histórico de turnos é independente do caixa. O QA em aparelho segue pendente.
+
 **Candidata do PR #18** · Consulte a [correção do prebuild](#correção-do-prebuild-android) e o [procedimento de teste](QA_BUILD_ANDROID_NUBANK.md) antes de gerar outro APK.
 
 **Base analisada** — [`docs/codex-handoff` em af7fd45](https://github.com/rafaaelalves/Mototrack/tree/af7fd45a9db0e27b2e2bd8b8b555a6244fa0212c). O candidato continua em revisão. A sequência de correções está no [roadmap](ROADMAP.md), o aceite está nos [critérios de entrega](RELEASE_CRITERIA.md) e a próxima execução está no [brief de consolidação](CODEX_HANDOFF.md).
@@ -133,3 +135,9 @@ O proprietário relatou restauração de backup com histórico até meados de ag
 A correção separa conflitos internos antes da fila e preserva o bloqueio de divergências com o banco. [Roteiro e alternativa para o APK anterior](QA_BUILD_ANDROID_NUBANK.md#5-identificador-repetido-no-mesmo-csv). A confirmação em aparelho segue pendente. A sessão relatada não comprova todos os casos do Gate B.
 
 O proprietário esclareceu que a linha 18 é o estorno da 17. A variante atual oferece revisão conjunta para estorno integral explícito e bloqueia os dois lados na aprovação em lote. O exemplo de dezembro é fictício. O valor e a data reais não foram acessados. [Decisão e compatibilidade](ADR-002-nubank-import.md#estorno-integral-com-o-identificador-da-saída).
+
+## Evidência local da candidata 1A
+
+Em checkout descartável com Node 22.24.0 e `APP_VARIANT=testing`, instalação limpa, Expo Doctor 18/18, SDK alinhado, tipos regenerados e 133 testes passaram. Lint com zero erros e os três avisos anteriores. Bundle Hermes e prebuild Android concluídos. Expo e Gradle confirmaram `com.rafah_as9.mototrack.test`. A auditoria completa apontou 35 alertas, com sete altos, 27 moderados e um baixo. Sem dependências de desenvolvimento, 30 alertas e os mesmos sete altos.
+
+O teste combinado em SQLite usou o CSV sintético de dezembro com estorno, um gasto importado vinculado ao turno e backup v5. Após restaurar e reimportar, o lote não duplicou. Reverter as despesas preservou a margem salva de R$ 124 e sinalizou o vínculo para revisão. A tela e o seletor de arquivos ainda precisam ser exercitados no Android.

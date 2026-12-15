@@ -2,7 +2,7 @@
 
 **Fase 1 · proposta para revisão em 14/12/2026** · [Roadmap](../../ROADMAP.md) · [Fronteiras do domínio](../../ADR-001-data-boundaries.md)
 
-A primeira entrega depois da estabilização deve permitir que o entregador feche um turno offline e entenda quanto ganhou, quanto estima ter gasto e quanto sobrou por hora e por quilômetro. A [entrega atual](../../RELEASE_CRITERIA.md) continua sendo a Fase 0 com o importador Nubank. Esta proposta ainda não foi implementada.
+A primeira entrega depois da estabilização deve permitir que o entregador feche um turno offline e entenda quanto ganhou, quanto estima ter gasto e quanto sobrou por hora e por quilômetro. A [entrega atual](../../RELEASE_CRITERIA.md) continua sendo a Fase 0 com o importador Nubank. A primeira versão de 1A está na [candidata de teste conjunto](../../QA_TURNOS_ANDROID.md).
 
 ## Escolhas de produto
 

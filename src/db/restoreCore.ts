@@ -1,5 +1,43 @@
 import type { SQLiteDatabase } from "expo-sqlite";
-import type { BackupFile } from "../domain/backupValidation";
+import {
+  parseBackupFile, type BackupFile,
+  type BankImportBackupRow, type BankImportRuleBackup,
+  type BankImportBatchBackup, type BankImportEventBackup,
+} from "../domain/backupValidation.ts";
+import type { Transaction } from "../domain/transaction";
+import { readShiftData, replaceShiftData } from "./shifts.ts";
+
+// Inclui lançamentos excluídos logicamente para preservar o banco completo.
+export async function readBackup(db: SQLiteDatabase): Promise<BackupFile> {
+  const rows = await db.getAllAsync<Transaction>(
+    `SELECT * FROM transactions ORDER BY dateISO DESC, createdAt DESC;`,
+  );
+
+  const bankImportRows = await db.getAllAsync<BankImportBackupRow>(
+    "SELECT * FROM bank_import_rows ORDER BY id;",
+  );
+  const bankImportRules = await db.getAllAsync<BankImportRuleBackup>(
+    "SELECT * FROM bank_import_rules ORDER BY id;",
+  );
+
+  const bankImportBatches = await db.getAllAsync<BankImportBatchBackup>(
+    "SELECT * FROM bank_import_batches ORDER BY createdAt;",
+  );
+  const bankImportEvents = await db.getAllAsync<BankImportEventBackup>(
+    "SELECT * FROM bank_import_batch_events ORDER BY id;",
+  );
+
+  return parseBackupFile({
+    version: 5,
+    shiftData: await readShiftData(db),
+    exportedAt: Date.now(),
+    transactions: rows,
+    bankImportRows,
+    bankImportRules,
+    bankImportBatches,
+    bankImportEvents,
+  });
+}
 
 /**
  * Núcleo SQL da restauração, independente da interface.
@@ -42,14 +80,19 @@ export async function assertCanReplaceBackup(
   data: BackupFile,
 ): Promise<void> {
   if (data.transactions.length || data.bankImportRows.length || data.bankImportRules.length ||
-      data.bankImportBatches.length || data.bankImportEvents.length) return;
+      data.bankImportBatches.length || data.bankImportEvents.length ||
+      data.shiftData.vehicles.length || data.shiftData.shifts.length) return;
 
   const existing = await connection.getFirstAsync<{ occupied: number }>(`
     SELECT EXISTS(SELECT 1 FROM transactions)
       OR EXISTS(SELECT 1 FROM bank_import_rows)
       OR EXISTS(SELECT 1 FROM bank_import_rules)
       OR EXISTS(SELECT 1 FROM bank_import_batches)
-      OR EXISTS(SELECT 1 FROM bank_import_batch_events) AS occupied;
+      OR EXISTS(SELECT 1 FROM bank_import_batch_events)
+      OR EXISTS(SELECT 1 FROM vehicles)
+      OR EXISTS(SELECT 1 FROM work_shifts)
+      OR EXISTS(SELECT 1 FROM shift_revisions)
+      OR EXISTS(SELECT 1 FROM shift_links) AS occupied;
   `);
   if (existing?.occupied) {
     throw new Error("O backup está vazio e não pode substituir um banco com dados.");
@@ -58,11 +101,15 @@ export async function assertCanReplaceBackup(
 
 export async function replaceTransactions(
   connection: RestoreConnection,
-  data: BackupFile,
+  input: unknown,
 ): Promise<void> {
+  const data = parseBackupFile(input);
   await assertCanReplaceBackup(connection, data);
 
-  // Todos os objetos foram validados ANTES desta transação.
+  await connection.runAsync("DELETE FROM shift_links;");
+  await connection.runAsync("DELETE FROM shift_revisions;");
+  await connection.runAsync("DELETE FROM work_shifts;");
+  await connection.runAsync("DELETE FROM vehicles;");
   // As tabelas de estágio referenciam os IDs das transações.
   await connection.runAsync("DELETE FROM bank_import_batch_events;");
   await connection.runAsync("DELETE FROM bank_import_batches;");
@@ -120,4 +167,5 @@ export async function replaceTransactions(
       "FROM bank_import_rows GROUP BY createdAt;"
     );
   }
+  await replaceShiftData(connection, data.shiftData);
 }
