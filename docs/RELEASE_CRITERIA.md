@@ -1,5 +1,7 @@
 # Critérios de entrega · Fase 0 e importador Nubank
 
+**[Fase 1B](QA_REPASSES.md)** · Exigir migração v5 → v6 sem alterar caixa, histórico ou pendências, restauração v6 com vínculos e leitura de backups legados. Testar no Android os dois sentidos de cadastro, recebimentos parciais e agrupados entre meses, excesso, toque duplo, edição, desvinculação e reversão. Conferir que mudar o recebido preserva a margem e que fechar um turno sozinho preserva o caixa.
+
 **[Teste conjunto de dezembro e turnos](QA_TURNOS_ANDROID.md)** · A candidata combinada usa v5 e inclui 1A por solicitação do proprietário. A autorização de teste conjunto não encerra o Gate B. Para ela, testar também a migração v4 → v5 e os turnos. As referências ao JSON v4 abaixo descrevem a base da Fase 0.
 
 **14/12/2026 · Gates A, B e C pendentes.** A [análise da base](CURRENT_STATE.md) registra os resultados existentes. Cada aprovação vale para o commit examinado. Atualizar o registro quando uma correção alterar o candidato.

@@ -7,7 +7,7 @@ import type { SQLiteDatabase } from "expo-sqlite";
  * antigo criado antes da adoção do PRAGMA user_version. Nunca apagamos
  * dados para "corrigir" uma migração.
  */
-export const DATABASE_VERSION = 5;
+export const DATABASE_VERSION = 6;
 
 const REQUIRED_LEGACY_COLUMNS = [
   "id",
@@ -252,6 +252,29 @@ export async function migrateDatabase(db: SQLiteDatabase): Promise<void> {
         );
         CREATE INDEX idx_shift_links_shift ON shift_links(shiftId);
         PRAGMA user_version = 5;
+      `);
+    }
+
+    if (version.user_version < 6) {
+      await db.execAsync(`
+        CREATE TABLE shift_payments (
+          shiftId TEXT NOT NULL REFERENCES work_shifts(id) ON DELETE CASCADE,
+          transactionId INTEGER NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,
+          amountCents INTEGER NOT NULL CHECK (
+            typeof(amountCents)='integer' AND amountCents BETWEEN 1 AND 9007199254740991
+          ),
+          PRIMARY KEY (shiftId, transactionId)
+        );
+        CREATE INDEX idx_shift_payments_transaction ON shift_payments(transactionId);
+
+        CREATE TRIGGER release_shift_payments
+        AFTER UPDATE OF deletedAt, type, category, amountCents ON transactions
+        WHEN NEW.deletedAt IS NOT NULL OR NEW.type IS NOT OLD.type
+          OR NEW.category IS NOT OLD.category OR NEW.amountCents IS NOT OLD.amountCents
+        BEGIN
+          DELETE FROM shift_payments WHERE transactionId=OLD.id;
+        END;
+        PRAGMA user_version = 6;
       `);
     }
 

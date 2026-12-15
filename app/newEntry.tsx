@@ -1,10 +1,16 @@
+import { EntryShift } from "@/src/ui/shifts/EntryShift";
+import { units } from "@/src/ui/shifts/fields";
+import { createPaidEntry, type PaymentTarget } from "@/src/db/payments";
 import { visibleTransactionNotes } from "@/src/db/bankProvenance";
 import {
   getTransactionById,
   insertTransaction,
   updateTransaction,
 } from "@/src/db/transactions";
-import { suggestTransactionTitlesCore, type TitleSuggestion } from "@/src/db/titleSuggestions";
+import {
+  suggestTransactionTitlesCore,
+  type TitleSuggestion,
+} from "@/src/db/titleSuggestions";
 import {
   ExpenseCategoryOptions,
   IncomeCategoryOptions,
@@ -16,7 +22,7 @@ import DateTimePicker, {
 } from "@react-native-community/datetimepicker";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Alert,
   Animated,
@@ -84,18 +90,37 @@ export default function NewEntry() {
   const [slideY] = useState(() => new Animated.Value(60));
   const [fade] = useState(() => new Animated.Value(0));
 
-  const params = useLocalSearchParams<{ id?: string }>();
+  const params = useLocalSearchParams<{
+    id?: string;
+    shiftId?: string;
+    amountCents?: string;
+    title?: string;
+  }>();
   const editingId = params.id ? Number(params.id) : null;
   const isEditing = Number.isFinite(editingId) && editingId !== null;
 
+  const shiftId = !isEditing ? params.shiftId : undefined;
+  const scroll = useRef<KeyboardAwareScrollView>(null);
+  const offset = useRef(0);
+  const saving = useRef(false);
+  const [nextStep, setNextStep] = useState<"none" | "link" | "create">("none");
+  const [linked, setLinked] = useState(false);
   const [type, setType] = useState<"income" | "expense">("income");
-  const [amount, setAmount] = useState("");
-  const [title, setTitle] = useState("");
-  const [titleSuggestions, setTitleSuggestions] = useState<TitleSuggestion[]>([]);
+  const [amount, setAmount] = useState(
+    shiftId && Number.isSafeInteger(Number(params.amountCents))
+      ? (Number(params.amountCents) / 100).toFixed(2).replace(".", ",")
+      : "",
+  );
+  const [title, setTitle] = useState(
+    shiftId ? params.title || "Repasse de entregas" : "",
+  );
+  const [titleSuggestions, setTitleSuggestions] = useState<TitleSuggestion[]>(
+    [],
+  );
   const [suggestionChosen, setSuggestionChosen] = useState(false);
   const [notes, setNotes] = useState("");
   const [incomeCategory, setIncomeCategory] = useState<IncomeCategory | null>(
-    null,
+    shiftId ? "delivery" : null,
   );
 
   const [expenseCategory, setExpenseCategory] =
@@ -106,9 +131,17 @@ export default function NewEntry() {
   const [showPicker, setShowPicker] = useState(false);
   const dateISO = toISODate(selectedDate);
 
-  const cents = parseMoneyToCents(amount);
+  const cents =
+    (shiftId ||
+      (type === "income" &&
+        incomeCategory === "delivery" &&
+        nextStep !== "none")) &&
+    !/^(?:\d+|\d*[.,]\d{1,2})$/.test(amount.trim())
+      ? 0
+      : parseMoneyToCents(amount);
   const canSave =
     title.trim().length > 0 &&
+    Number.isSafeInteger(cents) &&
     cents > 0 &&
     (type === "expense" || incomeCategory !== null);
 
@@ -133,6 +166,11 @@ export default function NewEntry() {
       const tx = await getTransactionById(db, editingId!);
       if (!tx) return;
 
+      const association = await db.getFirstAsync(
+        "SELECT 1 FROM shift_payments WHERE transactionId=? LIMIT 1",
+        [tx.id],
+      );
+      setLinked(!!association);
       setType(tx.type);
       setTitle(tx.title);
       setNotes(visibleTransactionNotes(tx.notes) ?? "");
@@ -144,9 +182,14 @@ export default function NewEntry() {
         setExpenseCategory(tx.category);
       }
 
-      const kmValue = tx.distanceMeters !== null
-        ? (tx.distanceMeters / 1000).toFixed(3).replace(/0+$/, "").replace(/\.$/, "").replace(".", ",")
-        : "";
+      const kmValue =
+        tx.distanceMeters !== null
+          ? (tx.distanceMeters / 1000)
+              .toFixed(3)
+              .replace(/0+$/, "")
+              .replace(/\.$/, "")
+              .replace(".", ",")
+          : "";
       setKm(kmValue);
     })();
   }, [db, isEditing, editingId]);
@@ -158,19 +201,25 @@ export default function NewEntry() {
     }
     let active = true;
     const timer = setTimeout(() => {
-      void suggestTransactionTitlesCore(db, title, type).then((options) => {
-        if (active) setTitleSuggestions(options);
-      }).catch(() => {
-        if (active) setTitleSuggestions([]);
-      });
+      void suggestTransactionTitlesCore(db, title, type)
+        .then((options) => {
+          if (active) setTitleSuggestions(options);
+        })
+        .catch(() => {
+          if (active) setTitleSuggestions([]);
+        });
     }, 180);
-    return () => { active = false; clearTimeout(timer); };
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
   }, [db, isEditing, suggestionChosen, title, type]);
 
   function chooseTitleSuggestion(option: TitleSuggestion) {
     setTitle(option.title);
     setSuggestionChosen(true);
     setTitleSuggestions([]);
+    if (shiftId) return;
     if (type === "income") {
       if (IncomeCategoryOptions.some((c) => c.key === option.category)) {
         setIncomeCategory(option.category as IncomeCategory);
@@ -197,7 +246,13 @@ export default function NewEntry() {
     ]).start();
   }, [slideY, fade]);
 
-  async function handleSave() {
+  const inline =
+    !isEditing &&
+    !shiftId &&
+    type === "income" &&
+    incomeCategory === "delivery" &&
+    nextStep !== "none";
+  async function handleSave(target?: PaymentTarget) {
     if (!title.trim()) {
       Alert.alert("Erro", "Por favor, insira um título para a transação.");
       return;
@@ -214,47 +269,105 @@ export default function NewEntry() {
       return;
     }
 
-    const distanceMeters = kmToMeters(km);
-    if (type === "income") {
-      const payload = {
-        dateISO,
-        type: "income" as const,
-        amountCents: cents,
-        title: title.trim(),
-        notes: notes.trim() ? notes.trim() : null,
-        category: incomeCategory,
-        distanceMeters,
-      };
-
-      if (isEditing) {
-        await updateTransaction(db, editingId!, payload);
-      } else {
-        await insertTransaction(db, payload);
-      }
-    } else {
-      const payload = {
-        dateISO,
-        type: "expense" as const,
-        amountCents: cents,
-        title: title.trim(),
-        notes: notes.trim() ? notes.trim() : null,
-        category: expenseCategory,
-        distanceMeters: null,
-      };
-
-      if (isEditing) {
-        await updateTransaction(db, editingId!, payload);
-      } else {
-        await insertTransaction(db, payload);
-      }
+    if (!Number.isSafeInteger(cents) || saving.current) return;
+    if (shiftId && (type !== "income" || incomeCategory !== "delivery")) {
+      Alert.alert(
+        "Repasse",
+        "Escolha a categoria Entregas para vincular ao turno.",
+      );
+      return;
     }
-
-    router.back();
+    saving.current = true;
+    try {
+      if (linked && editingId) {
+        const before = await getTransactionById(db, editingId);
+        if (!before) throw Error("Entrada indisponível.");
+        if (
+          type !== "income" ||
+          incomeCategory !== "delivery" ||
+          cents !== before.amountCents
+        ) {
+          const ok = await new Promise<boolean>((resolve) =>
+            Alert.alert(
+              "Desvincular turnos?",
+              "Alterar valor, tipo ou categoria desta entrada libera os repasses vinculados. Confira os turnos novamente após salvar.",
+              [
+                {
+                  text: "Cancelar",
+                  style: "cancel",
+                  onPress: () => resolve(false),
+                },
+                { text: "Salvar e desvincular", onPress: () => resolve(true) },
+              ],
+            ),
+          );
+          if (!ok) {
+            saving.current = false;
+            return;
+          }
+        }
+      }
+      if (inline && !target) throw Error("Escolha ou preencha o turno.");
+      const meters = inline ? units(km, 3, "Distância") : kmToMeters(km);
+      if (
+        target &&
+        typeof target !== "string" &&
+        (target.shift.grossCents !== cents ||
+          (meters !== null && target.shift.distanceMeters !== meters))
+      )
+        throw Error("Atualize a prévia do turno.");
+      const base = {
+        dateISO,
+        amountCents: cents,
+        title: title.trim(),
+        notes: notes.trim() || null,
+      };
+      const payload =
+        type === "income"
+          ? {
+              ...base,
+              type,
+              category: incomeCategory,
+              distanceMeters: meters,
+            }
+          : { ...base, type, category: expenseCategory, distanceMeters: null };
+      if (target || shiftId) {
+        await createPaidEntry(db, payload, target ?? shiftId!);
+      } else {
+        const id = isEditing
+          ? editingId!
+          : await insertTransaction(db, payload);
+        if (isEditing) await updateTransaction(db, id, payload);
+        if (
+          type === "income" &&
+          incomeCategory === "delivery" &&
+          nextStep !== "none"
+        ) {
+          router.replace({
+            pathname: nextStep === "link" ? "/payments" : "/shifts",
+            params: { transactionId: String(id) },
+          });
+          return;
+        }
+      }
+      router.back();
+    } catch (e) {
+      Alert.alert(
+        "Confira o lançamento",
+        e instanceof Error ? e.message : "Não foi possível salvar.",
+      );
+      saving.current = false;
+    }
   }
 
   return (
     <View style={styles.overlay}>
-      <Pressable style={styles.backdrop} onPress={() => router.back()} />
+      <Pressable
+        style={styles.backdrop}
+        onPress={() => {
+          if (!saving.current) router.back();
+        }}
+      />
 
       <KeyboardAvoidingView
         style={styles.kav}
@@ -270,53 +383,56 @@ export default function NewEntry() {
           ]}
         >
           <KeyboardAwareScrollView
+            ref={scroll}
             enableOnAndroid
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
             extraScrollHeight={16}
             contentContainerStyle={{ paddingBottom: 24 }}
           >
-            <View style={{ flexDirection: "row", gap: 10, marginBottom: 15 }}>
-              <Pressable
-                style={[
-                  styles.input,
-                  { flex: 1, alignItems: "center" },
-                  type === "income" && {
-                    borderColor: "#FFB35A",
-                    backgroundColor: "rgba(255,179,90,0.18)",
-                  },
-                  type === "expense" && {
-                    transform: [{ scale: 0.95 }],
-                  },
-                ]}
-                onPress={() => {
-                  setType("income");
-                }}
-              >
-                <Text style={styles.toggleText}>Entrada</Text>
-              </Pressable>
+            {!shiftId && (
+              <View style={{ flexDirection: "row", gap: 10, marginBottom: 15 }}>
+                <Pressable
+                  style={[
+                    styles.input,
+                    { flex: 1, alignItems: "center" },
+                    type === "income" && {
+                      borderColor: "#FFB35A",
+                      backgroundColor: "rgba(255,179,90,0.18)",
+                    },
+                    type === "expense" && {
+                      transform: [{ scale: 0.95 }],
+                    },
+                  ]}
+                  onPress={() => {
+                    setType("income");
+                  }}
+                >
+                  <Text style={styles.toggleText}>Entrada</Text>
+                </Pressable>
 
-              <Pressable
-                style={[
-                  styles.input,
-                  { flex: 1, alignItems: "center" },
-                  type === "expense" && {
-                    borderColor: "#FFB35A",
-                    backgroundColor: "rgba(255,179,90,0.18)",
-                  },
-                  type === "income" && { transform: [{ scale: 0.95 }] },
-                ]}
-                onPress={() => {
-                  setType("expense");
-                  setKm(""); // limpa km (não faz sentido em expense)
-                  if (!expenseCategory) {
-                    setExpenseCategory("other");
-                  }
-                }}
-              >
-                <Text style={styles.toggleText}>Saída</Text>
-              </Pressable>
-            </View>
+                <Pressable
+                  style={[
+                    styles.input,
+                    { flex: 1, alignItems: "center" },
+                    type === "expense" && {
+                      borderColor: "#FFB35A",
+                      backgroundColor: "rgba(255,179,90,0.18)",
+                    },
+                    type === "income" && { transform: [{ scale: 0.95 }] },
+                  ]}
+                  onPress={() => {
+                    setType("expense");
+                    setKm(""); // limpa km (não faz sentido em expense)
+                    if (!expenseCategory) {
+                      setExpenseCategory("other");
+                    }
+                  }}
+                >
+                  <Text style={styles.toggleText}>Saída</Text>
+                </Pressable>
+              </View>
+            )}
             <View style={styles.formGroup}>
               <>
                 <Text style={styles.label}>Data</Text>
@@ -378,31 +494,59 @@ export default function NewEntry() {
                 placeholderTextColor="rgba(255,255,255,0.45)"
               />
               {titleSuggestions.length > 0 ? (
-                <View style={{ backgroundColor: "#282638", borderRadius: 12, padding: 6, gap: 4 }}>
-                  <Text style={{ color: "#BAB7CF", fontSize: 12, paddingHorizontal: 6 }}>
+                <View
+                  style={{
+                    backgroundColor: "#282638",
+                    borderRadius: 12,
+                    padding: 6,
+                    gap: 4,
+                  }}
+                >
+                  <Text
+                    style={{
+                      color: "#BAB7CF",
+                      fontSize: 12,
+                      paddingHorizontal: 6,
+                    }}
+                  >
                     Seus lançamentos anteriores
                   </Text>
                   {titleSuggestions.map((option, index) => (
                     <Pressable
                       key={option.title + option.category + index}
-                      style={{ paddingVertical: 9, paddingHorizontal: 10, borderRadius: 8 }}
+                      style={{
+                        paddingVertical: 9,
+                        paddingHorizontal: 10,
+                        borderRadius: 8,
+                      }}
                       onPress={() => chooseTitleSuggestion(option)}
                     >
-                      <Text style={{ color: "#FFFFFF", fontSize: 14, fontWeight: "600" }}>
+                      <Text
+                        style={{
+                          color: "#FFFFFF",
+                          fontSize: 14,
+                          fontWeight: "600",
+                        }}
+                      >
                         {option.title}
                       </Text>
                       <Text style={{ color: "#B9B4CC", fontSize: 12 }}>
                         {type === "income"
-                          ? IncomeCategoryOptions.find((c) => c.key === option.category)?.label ?? option.category
-                          : ExpenseCategoryOptions.find((c) => c.key === option.category)?.label ?? option.category}
-                        {" · "}{option.occurrences} registro(s)
+                          ? (IncomeCategoryOptions.find(
+                              (c) => c.key === option.category,
+                            )?.label ?? option.category)
+                          : (ExpenseCategoryOptions.find(
+                              (c) => c.key === option.category,
+                            )?.label ?? option.category)}
+                        {" · "}
+                        {option.occurrences} registro(s)
                       </Text>
                     </Pressable>
                   ))}
                 </View>
               ) : null}
             </View>
-            {type === "income" && (
+            {type === "income" && !shiftId && (
               <View style={styles.formGroup}>
                 <Text style={styles.label}>Categoria</Text>
                 <Text style={styles.helperText}>
@@ -440,6 +584,49 @@ export default function NewEntry() {
                     );
                   })}
                 </View>
+              </View>
+            )}
+            {type === "income" && incomeCategory === "delivery" && (
+              <View style={styles.formGroup}>
+                <Text style={styles.label}>
+                  {shiftId ? "Recebimento do turno" : "Turno (opcional)"}
+                </Text>
+                <Text style={styles.helperText}>
+                  {shiftId
+                    ? "Use até duas casas decimais, sem separador de milhar. Confira a data do recebimento. Se já consta no extrato, volte e vincule a entrada existente."
+                    : "Salve a entrada uma única vez. Para vincular, use até duas casas decimais sem separador de milhar."}
+                </Text>
+                {!shiftId && (
+                  <View style={styles.chipsRow}>
+                    {(
+                      [
+                        ["none", "Só lançamento"],
+                        ["create", "Novo turno"],
+                        ["link", "Vincular turno"],
+                      ] as const
+                    ).map(([key, name]) => (
+                      <Pressable
+                        key={key}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: nextStep === key }}
+                        onPress={() => setNextStep(key)}
+                        style={[
+                          styles.chip,
+                          nextStep === key && styles.chipSelected,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.chipText,
+                            nextStep === key && styles.chipTextSelected,
+                          ]}
+                        >
+                          {name}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                )}
               </View>
             )}
             {type === "expense" && (
@@ -497,19 +684,52 @@ export default function NewEntry() {
                 placeholderTextColor="rgba(255,255,255,0.45)"
               />
             </View>
-            <Pressable
-              style={({ pressed }) => [
-                styles.saveButton,
-                !canSave && { opacity: 0.5 },
-                pressed && { opacity: 0.6, transform: [{ scale: 0.97 }] },
-              ]}
-              onPress={handleSave}
-              disabled={!canSave}
-            >
-              <Text style={styles.saveButtonText}>
-                {isEditing ? "Salvar Alterações" : "Salvar"}
-              </Text>
-            </Pressable>
+            {inline ? (
+              <View
+                style={{ gap: 12 }}
+                onLayout={(e) => {
+                  offset.current = e.nativeEvent.layout.y;
+                }}
+              >
+                <EntryShift
+                  key={nextStep}
+                  mode={nextStep}
+                  dateISO={dateISO}
+                  cents={cents}
+                  km={km}
+                  save={handleSave}
+                  scroll={(y) =>
+                    scroll.current?.scrollToPosition(
+                      0,
+                      offset.current + y,
+                      false,
+                    )
+                  }
+                />
+              </View>
+            ) : (
+              <Pressable
+                style={({ pressed }) => [
+                  styles.saveButton,
+                  !canSave && { opacity: 0.5 },
+                  pressed && { opacity: 0.6, transform: [{ scale: 0.97 }] },
+                ]}
+                onPress={() => handleSave()}
+                disabled={!canSave}
+              >
+                <Text style={styles.saveButtonText}>
+                  {shiftId
+                    ? "Registrar entrada e vincular"
+                    : type === "income" &&
+                        incomeCategory === "delivery" &&
+                        nextStep !== "none"
+                      ? "Salvar entrada e continuar"
+                      : isEditing
+                        ? "Salvar Alterações"
+                        : "Salvar"}
+                </Text>
+              </Pressable>
+            )}
           </KeyboardAwareScrollView>
         </Animated.View>
       </KeyboardAvoidingView>

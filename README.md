@@ -2,7 +2,7 @@
 
 Controle offline de ganhos, despesas e quilometragem para entregadores. O objetivo é responder duas perguntas do dia a dia. **Quanto entrou e saiu no mês? Quanto sobrou pelo trabalho em cada turno?** A primeira já orienta o painel. A segunda aparece em Turnos, com a estimativa detalhada de custos da moto.
 
-> **Candidata de teste** · A branch `feat/phase1-turnos-custos` inclui o estorno de dezembro e a Fase 1A. [Preparar uma única instalação de teste](docs/QA_TURNOS_ANDROID.md). Guarde um backup externo antes da atualização para SQLite v5.
+> **Fase 1B** · A branch `feat/phase1-repasses` inclui dezembro, turnos, custos e conferência de recebimentos. [Roteiro Android](docs/QA_REPASSES.md). Guarde um backup externo antes de atualizar para v6.
 
 | Quero entender… | Onde começar |
 |---|---|
@@ -16,8 +16,9 @@ Controle offline de ganhos, despesas e quilometragem para entregadores. O objeti
 
 - **Lançamentos.** Cadastro, edição, exclusão lógica, consulta por período e detalhes. Entradas distinguem entregas, salário e receita única. Há categorias de despesas, notas e distância opcional. Valores em centavos e distâncias em metros.
 - **Turnos.** Início imediato ou registro retroativo, perfil da moto, gastos diretos, margem estimada por hora e por km e histórico de correções. O fechamento não cria lançamentos no caixa.
+- **Repasses.** Ao lançar uma entrada de Entregas, preencha o turno ali mesmo ou vincule um existente. Também é possível conferir pelo histórico. Um depósito pode pagar vários turnos e um turno pode receber em parcelas.
 - **Painel.** Entradas, saídas e resultado registrado do mês, categorias, gráfico mensal e receitas de entregas da semana atual. A tendência extrapola apenas entregas. O resultado registrado depende dos lançamentos e pode diferir do saldo bancário.
-- **Backup local.** O candidato usa SQLite e JSON v5, com leitura de formatos anteriores. Restaurar substitui os dados. Há [casos de recuperação em aberto](docs/CURRENT_STATE.md#diagnóstico-do-candidato), inclusive após reimportar um CSV sobre um backup antigo.
+- **Backup local.** O candidato usa SQLite e JSON v6, com leitura de formatos anteriores. Restaurar substitui os dados. Há [casos de recuperação em aberto](docs/CURRENT_STATE.md#diagnóstico-do-candidato), inclusive após reimportar um CSV sobre um backup antigo.
 - **Importação experimental.** CSV da conta Nubank, análise de pendências, comparação de coincidências, classificação em grupo, confirmação explícita, histórico e reversão seletiva. Classificar guarda uma proposta de categoria. Mesclar vincula a origem a um registro existente. Confirmar uma nova inclusão cria o lançamento. A fatura do cartão tem outro formato e fica fora deste fluxo.
 
 ## Desenvolvimento local

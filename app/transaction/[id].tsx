@@ -1,6 +1,7 @@
 import { deleteTransaction, getTransactionById } from "@/src/db/transactions";
 import {
-  getTransactionBankOrigin, visibleTransactionNotes,
+  getTransactionBankOrigin,
+  visibleTransactionNotes,
   type BankOrigin,
 } from "@/src/db/bankProvenance";
 
@@ -26,7 +27,14 @@ import {
   X,
 } from "phosphor-react-native";
 import { useCallback, useMemo, useState } from "react";
-import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
+import {
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function TransactionDetails() {
@@ -37,6 +45,7 @@ export default function TransactionDetails() {
   const params = useLocalSearchParams<{ id?: string }>();
   const id = params.id ? Number(params.id) : NaN;
 
+  const [linked, setLinked] = useState(0);
   const [tx, setTx] = useState<Transaction | null>(null);
   const [bankOrigin, setBankOrigin] = useState<BankOrigin | null>(null);
 
@@ -46,13 +55,20 @@ export default function TransactionDetails() {
       getTransactionById(db, id),
       getTransactionBankOrigin(db, id),
     ]);
+    const allocation = await db.getFirstAsync<{ total: number }>(
+      "SELECT COALESCE(SUM(amountCents),0) AS total FROM shift_payments WHERE transactionId=?",
+      [id],
+    );
+    setLinked(allocation?.total ?? 0);
     setTx(row);
     setBankOrigin(origin);
   }, [db, id]);
 
   useFocusEffect(
     useCallback(() => {
-      load();
+      void load().catch(() =>
+        Alert.alert("Não foi possível abrir o lançamento."),
+      );
     }, [load]),
   );
 
@@ -76,17 +92,23 @@ export default function TransactionDetails() {
   async function handleDelete() {
     if (!tx) return;
 
-    Alert.alert("Excluir lançamento?", "Essa ação não pode ser desfeita.", [
-      { text: "Cancelar", style: "cancel" },
-      {
-        text: "Excluir",
-        style: "destructive",
-        onPress: async () => {
-          await deleteTransaction(db, tx.id);
-          router.back();
+    Alert.alert(
+      "Excluir lançamento?",
+      linked
+        ? "Os turnos serão mantidos e voltarão a mostrar o valor pendente."
+        : "Essa ação não pode ser desfeita.",
+      [
+        { text: "Cancelar", style: "cancel" },
+        {
+          text: "Excluir",
+          style: "destructive",
+          onPress: async () => {
+            await deleteTransaction(db, tx.id);
+            router.back();
+          },
         },
-      },
-    ]);
+      ],
+    );
   }
 
   function handleEdit() {
@@ -119,111 +141,139 @@ export default function TransactionDetails() {
           </Pressable>
         </View>
 
-        {tx ? (
-          <>
-            <View style={styles.amountRow}>
-              <Text style={styles.amount}>
-                R$ {header?.sign} {formatBRL(tx.amountCents)}
-              </Text>
-              <Text style={styles.badge}>{header?.label}</Text>
-            </View>
+        <ScrollView>
+          {tx ? (
+            <>
+              <View style={styles.amountRow}>
+                <Text style={styles.amount}>
+                  R$ {header?.sign} {formatBRL(tx.amountCents)}
+                </Text>
+                <Text style={styles.badge}>{header?.label}</Text>
+              </View>
 
-            <View style={styles.metaRow}>
-              <CalendarBlank
-                size={18}
-                weight="duotone"
-                color="rgba(255,255,255,0.90)"
-              />
-              <Text style={styles.metaText}>{formatDateBR(tx.dateISO)}</Text>
-            </View>
-
-            {category ? (
               <View style={styles.metaRow}>
-                <Tag
+                <CalendarBlank
                   size={18}
                   weight="duotone"
                   color="rgba(255,255,255,0.90)"
                 />
-
-                <Text style={styles.metaText}>{category}</Text>
+                <Text style={styles.metaText}>{formatDateBR(tx.dateISO)}</Text>
               </View>
-            ) : null}
 
-            {tx.type === "income" &&
-            typeof tx.distanceMeters === "number" &&
-            tx.distanceMeters > 0 ? (
-              <View style={styles.metaRow}>
-                <RoadHorizon
-                  size={18}
-                  weight="duotone"
-                  color="rgba(255,255,255,0.90)"
-                />
-                <Text style={styles.metaText}>
-                  {(tx.distanceMeters / 1000).toFixed(1).replace(".", ",")} km
-                </Text>
-              </View>
-            ) : null}
-
-            {bankOrigin ? (
-              <View style={styles.notesBox}>
+              {category ? (
                 <View style={styles.metaRow}>
-                  <Note size={18} weight="duotone" color="#FFB35A" />
-                  <Text style={[styles.metaText, { fontWeight: "700" }]}>
-                    Origem bancária · Nubank
-                  </Text>
-                </View>
-                <Text style={styles.notesText}>
-                  {bankOrigin.status === "merged"
-                    ? "Conciliado com um lançamento já existente"
-                    : "Importado do extrato"}
-                </Text>
-                <Text style={styles.notesText}>
-                  {bankOrigin.description} · {formatDateBR(bankOrigin.dateISO)}
-                </Text>
-              </View>
-            ) : null}
-
-            {visibleTransactionNotes(tx.notes) ? (
-              <View style={styles.notesBox}>
-                <View style={styles.metaRow}>
-                  <Note
+                  <Tag
                     size={18}
                     weight="duotone"
                     color="rgba(255,255,255,0.90)"
                   />
-                  <Text style={[styles.metaText, { fontWeight: "700" }]}>
-                    Descrição
+
+                  <Text style={styles.metaText}>{category}</Text>
+                </View>
+              ) : null}
+
+              {tx.type === "income" &&
+              typeof tx.distanceMeters === "number" &&
+              tx.distanceMeters > 0 ? (
+                <View style={styles.metaRow}>
+                  <RoadHorizon
+                    size={18}
+                    weight="duotone"
+                    color="rgba(255,255,255,0.90)"
+                  />
+                  <Text style={styles.metaText}>
+                    {(tx.distanceMeters / 1000).toFixed(1).replace(".", ",")} km
                   </Text>
                 </View>
-                <Text style={styles.notesText}>{visibleTransactionNotes(tx.notes)}</Text>
+              ) : null}
+
+              {bankOrigin ? (
+                <View style={styles.notesBox}>
+                  <View style={styles.metaRow}>
+                    <Note size={18} weight="duotone" color="#FFB35A" />
+                    <Text style={[styles.metaText, { fontWeight: "700" }]}>
+                      Origem bancária · Nubank
+                    </Text>
+                  </View>
+                  <Text style={styles.notesText}>
+                    {bankOrigin.status === "merged"
+                      ? "Conciliado com um lançamento já existente"
+                      : "Importado do extrato"}
+                  </Text>
+                  <Text style={styles.notesText}>
+                    {bankOrigin.description} ·{" "}
+                    {formatDateBR(bankOrigin.dateISO)}
+                  </Text>
+                </View>
+              ) : null}
+
+              {visibleTransactionNotes(tx.notes) ? (
+                <View style={styles.notesBox}>
+                  <View style={styles.metaRow}>
+                    <Note
+                      size={18}
+                      weight="duotone"
+                      color="rgba(255,255,255,0.90)"
+                    />
+                    <Text style={[styles.metaText, { fontWeight: "700" }]}>
+                      Descrição
+                    </Text>
+                  </View>
+                  <Text style={styles.notesText}>
+                    {visibleTransactionNotes(tx.notes)}
+                  </Text>
+                </View>
+              ) : null}
+
+              {tx.type === "income" && tx.category === "delivery" && (
+                <Pressable
+                  accessibilityRole="button"
+                  style={styles.notesBox}
+                  onPress={() =>
+                    router.push({
+                      pathname: "/payments",
+                      params: { transactionId: String(tx.id) },
+                    })
+                  }
+                >
+                  <Text style={{ color: "#FFCA8B", fontWeight: "700" }}>
+                    {linked
+                      ? "Conferir turnos vinculados"
+                      : "Vincular a um turno"}{" "}
+                    ›
+                  </Text>
+                  <Text style={styles.notesText}>
+                    R$ {formatBRL(linked)} de R$ {formatBRL(tx.amountCents)}{" "}
+                    vinculados
+                  </Text>
+                </Pressable>
+              )}
+              <View style={styles.actionsRow}>
+                <Pressable
+                  style={[styles.actionBtn, styles.editBtn]}
+                  onPress={handleEdit}
+                >
+                  <PencilSimple size={18} weight="duotone" color="#000" />
+                  <Text style={styles.actionText}>Editar</Text>
+                </Pressable>
+
+                <Pressable
+                  style={[styles.actionBtn, styles.deleteBtn]}
+                  onPress={handleDelete}
+                >
+                  <TrashSimple size={18} weight="duotone" color="#ff3b30" />
+                  <Text style={[styles.actionText, { color: "#ff3b30" }]}>
+                    Excluir
+                  </Text>
+                </Pressable>
               </View>
-            ) : null}
-
-            <View style={styles.actionsRow}>
-              <Pressable
-                style={[styles.actionBtn, styles.editBtn]}
-                onPress={handleEdit}
-              >
-                <PencilSimple size={18} weight="duotone" color="#000" />
-                <Text style={styles.actionText}>Editar</Text>
-              </Pressable>
-
-              <Pressable
-                style={[styles.actionBtn, styles.deleteBtn]}
-                onPress={handleDelete}
-              >
-                <TrashSimple size={18} weight="duotone" color="#ff3b30" />
-                <Text style={[styles.actionText, { color: "#ff3b30" }]}>
-                  Excluir
-                </Text>
-              </Pressable>
-            </View>
-          </>
-        ) : (
-          <Text style={{ opacity: 0.7, marginTop: 8 }}>
-            Carregando dados...
-          </Text>
-        )}
+            </>
+          ) : (
+            <Text style={{ opacity: 0.7, marginTop: 8 }}>
+              Carregando dados...
+            </Text>
+          )}
+        </ScrollView>
       </View>
     </View>
   );
@@ -241,6 +291,7 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(0,0,0,0.4)",
   },
   card: {
+    maxHeight: "90%",
     backgroundColor: "rgba(10,10,26,0.96)",
     borderRadius: 16,
     padding: 16,

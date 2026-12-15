@@ -9,9 +9,11 @@ on:
       - feat/nubank-smart-review
       - fix/phase0-consolidacao
       - feat/phase1-turnos-custos
+      - feat/phase1-repasses
   pull_request:
     branches:
       - docs/planejamento-margem-turno
+      - feat/phase1-turnos-custos
       - fix/phase0-consolidacao
       - develop
       - integration/phase0

@@ -43,7 +43,7 @@ export async function insertTransaction(
   const deletedAt: number | null = null;
 
   // runAsync com parametros para evitar SQL Injection
-  await db.runAsync(
+  const result = await db.runAsync(
     `INSERT INTO transactions (
       dateISO,
       type,
@@ -69,6 +69,7 @@ export async function insertTransaction(
       input.distanceMeters,
     ],
   );
+  return result.lastInsertRowId;
 }
 
 export async function getTransactionById(

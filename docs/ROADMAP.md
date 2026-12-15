@@ -12,12 +12,12 @@
 |---|---|---|
 | **0 · Em revisão** | Recuperar o banco e importar um extrato com controle sobre cada decisão | Candidato técnico aprovado, cenários críticos no Android conferidos e integração autorizada pelo proprietário |
 | **1A · Em teste** | Fechar o turno com custos da moto, gastos específicos e margem estimada em R$, R$/h e R$/km | Explicar cada parcela, preservar o histórico, funcionar offline e evitar dupla contagem |
-| **1B · Proposta** | Conferir o que foi ganho, recebido e continua pendente | Conciliar repasses parciais ou agrupados sem duplicar entradas, inclusive entre meses |
+| **1B · Em validação** | Conferir o que foi ganho, recebido e continua pendente | Conciliar repasses parciais ou agrupados sem duplicar entradas, inclusive entre meses |
 | **1C · Evolução desejada** | Ajustar estimativas com consumo e manutenção reais do veículo | Medições confiáveis por veículo, período e amostra visíveis, atualização consentida e sem reescrever turnos fechados |
 | **2 · Decisões** | Comparar turnos semelhantes e planejar a renda | Mostrar cobertura, amostra e incerteza. Validar as projeções em períodos já encerrados |
 | **3–4 · Exploração** | Facilitar acesso aos dados e reduzir digitação | Demonstrar demanda, viabilidade técnica, permissões e benefício antes de assumir cada integração |
 
-A ordem de 1B e 1C é uma recomendação revisável. Se a maior dificuldade no uso de 1A for estimar custos, antecipar 1C. Datas de lançamento dependem das evidências de cada etapa.
+O primeiro uso de 1A indicou preferência por partir do lançamento. Priorizamos o vínculo em 1B e incluímos exemplos para os custos. A medição com abastecimentos fica em 1C. Datas de lançamento dependem das evidências de cada etapa.
 
 ## Fase 0 · Entregar o candidato que já existe
 
@@ -47,7 +47,7 @@ O proprietário escolheu receber uma **primeira estimativa de margem** já no re
 
 ### 1B · Repasses e composição dos ganhos
 
-Detalhar garantia, excedentes, adicionais e entregas quando a plataforma exigir. Vincular um repasse a entradas reais, manuais ou já aprovadas no CSV. Antes de fechar o modelo, verificar como as plataformas agrupam turnos e fazem pagamentos parciais. Um pagamento de R$ 200 que cobre dois turnos de R$ 80 e R$ 120 deve acrescentar exatamente R$ 200 ao caixa, uma única vez. Desfazer o vínculo deve reabrir a conferência.
+[Validar em aparelho](QA_REPASSES.md) o caminho de entrada para turno e o caminho de turno para recebimento. O detalhamento opcional soma base, excedentes e adicionais. Um depósito de R$ 200 que cobre turnos de R$ 80 e R$ 120 deve acrescentar exatamente R$ 200 ao caixa. Conferir também parcelas entre meses. O proprietário confirmou que recebe uma entrada por turno. Priorizar a gravação conjunta na tela do lançamento. Validar se o cadastro aproveita km e valor sem redigitação. Manter o rateio para exceções.
 
 ### 1C · Aprender com o uso do veículo
 
