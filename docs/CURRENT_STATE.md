@@ -131,3 +131,5 @@ Também foram atualizadas dependências transitivas dentro das faixas permitidas
 O proprietário relatou restauração de backup com histórico até meados de agosto, importações mensais de agosto a novembro e retorno de uma decisão de não importar. Em dezembro, uma divergência entre linhas do próprio arquivo interrompeu a leitura antes do SQLite. Versão exata instalada, aparelho e conteúdo das linhas não confirmados. Não solicitar CSV real para reproduzir.
 
 A correção separa conflitos internos antes da fila e preserva o bloqueio de divergências com o banco. [Roteiro e alternativa para o APK anterior](QA_BUILD_ANDROID_NUBANK.md#5-identificador-repetido-no-mesmo-csv). A confirmação em aparelho segue pendente. A sessão relatada não comprova todos os casos do Gate B.
+
+O proprietário esclareceu que a linha 18 é o estorno da 17. A variante atual oferece revisão conjunta para estorno integral explícito e bloqueia os dois lados na aprovação em lote. O exemplo de dezembro é fictício. O valor e a data reais não foram acessados. [Decisão e compatibilidade](ADR-002-nubank-import.md#estorno-integral-com-o-identificador-da-saída).

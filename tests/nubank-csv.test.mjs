@@ -118,3 +118,13 @@ test("múltiplos conflitos sem linhas livres exigem decisões independentes", ()
   assert.throws(() => resolveNubankConflicts(review, [5,2]));
   assert.deepEqual(resolveNubankConflicts(review, [null,7]).map(r => r.description), ["Loja C"]);
 });
+
+test("só permite o par para estorno explícito integral de sinal oposto", () => {
+  const start = header + "10/12/2026,-20.00," + id1 + ",Compra no débito - Loja\n";
+  for (const [date,value,label] of [
+    ["11","19.00","Estorno"], ["11","20.00","Pix"], ["11","-20.00","Estorno"], ["09","20.00","Estorno"]
+  ]) {
+    const file = inspectNubankAccountCsv(start + date + "/12/2026," + value + "," + id1 + "," + label + "\n");
+    assert.throws(() => resolveNubankConflicts(file, ["pair"]));
+  }
+});

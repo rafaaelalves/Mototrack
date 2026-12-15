@@ -356,14 +356,31 @@ export async function stageNubankRowsCore(
   let firstDate: string | null = null;
   let lastDate: string | null = null;
 
-  for (const row of rows) {
-    const existing = await db.getFirstAsync<{
-      dateISO: string; type: string; amountCents: number; merchantKey: string;
+  for (const input of rows) {
+    // Uma janela sobreposta pode conter só uma das duas operações.
+    const externalId = input.sourceId.replace(/:refund$/, "");
+    const refundId = externalId + ":refund";
+    const known = await db.getAllAsync<{
+      sourceId: string; dateISO: string; type: string; amountCents: number; merchantKey: string;
     }>(
-      "SELECT dateISO, type, amountCents, merchantKey " +
-      "FROM bank_import_rows WHERE source=? AND sourceId=?;",
-      [NUBANK_ACCOUNT_SOURCE, row.sourceId],
+      "SELECT sourceId, dateISO, type, amountCents, merchantKey " +
+      "FROM bank_import_rows WHERE source=? AND sourceId IN (?,?);",
+      [NUBANK_ACCOUNT_SOURCE, externalId, refundId],
     );
+    const refund = known.find(r => r.sourceId === refundId);
+    const debit = known.find(r => r.sourceId === externalId);
+    const row = refund && input.type === "income" && input.merchantKey.startsWith("REFUND:")
+      ? { ...input, sourceId: refundId } : input;
+    const existing = known.find(r => r.sourceId === row.sourceId);
+    if (!existing && row.sourceId === refundId &&
+        (!debit || debit.type !== "expense" || debit.amountCents !== row.amountCents ||
+         debit.dateISO > row.dateISO || row.type !== "income" || !row.merchantKey.startsWith("REFUND:"))) {
+      throw new Error("Estorno sem saída compatível. Confira o extrato.");
+    }
+    if (!existing && row.sourceId === externalId && refund &&
+        (row.type !== "expense" || row.amountCents !== refund.amountCents || row.dateISO > refund.dateISO)) {
+      throw new Error("Conflito com estorno já registrado. Nenhum registro foi alterado.");
+    }
     if (existing) {
       // Mesmo UUID com valores diferentes não pode ser descartado silenciosamente.
       if (existing.dateISO !== row.dateISO || existing.type !== row.type ||
@@ -649,6 +666,7 @@ export type SmartReviewRow = {
   categoryOrigin: "manual" | "rule" | "pattern" | "history" | null;
   status: SmartReviewStatus;
   existingCount: number;
+  refundPair: boolean;
   nonAccountingHint: "transfer" | "ignore" | null;
 };
 export type SmartBatchAnalysis = {
@@ -688,9 +706,11 @@ export async function analyzeSmartBatchCore(
     [NUBANK_ACCOUNT_SOURCE, createdAt],
   );
   if (!exists) throw new Error("Extrato não encontrado.");
-  type Candidate = BankImportItem & { bankSuggestedAction: ImportAction | null; existingCount: number };
+  type Candidate = BankImportItem & { paired: number; bankSuggestedAction: ImportAction | null; existingCount: number };
   const records = await db.getAllAsync<Candidate>(
     "SELECT b.*, r.category AS ruleCategory, r.action AS ruleAction, " +
+    "(substr(b.sourceId,-7)=':refund' OR EXISTS(SELECT 1 FROM bank_import_rows p " +
+    "WHERE p.source=b.source AND p.sourceId=b.sourceId || ':refund')) AS paired, " +
     "(SELECT COUNT(*) FROM transactions t WHERE t.deletedAt IS NULL " +
     "AND t.dateISO=b.dateISO AND t.type=b.type AND t.amountCents=b.amountCents) " +
     "AS existingCount FROM bank_import_rows b " +
@@ -738,7 +758,7 @@ export async function analyzeSmartBatchCore(
     const status: SmartReviewStatus =
       (row.existingCount>0 || (fingerprints.get(row.dateISO+":"+row.type+":"+row.amountCents)??0)>1)
         ? "duplicate" :
-      hint ? "non_accounting" :
+      row.paired || hint ? "non_accounting" :
       effectiveCategory ? "ready" : "category";
     if(status==="duplicate")duplicate++;
     else if(status==="non_accounting")nonAccounting++;
@@ -753,7 +773,7 @@ export async function analyzeSmartBatchCore(
       type:row.type,amountCents:row.amountCents,
       description:row.description,merchantKey:row.merchantKey,
       category:effectiveCategory,categoryOrigin:origin,
-      status,existingCount:row.existingCount,nonAccountingHint:hint,
+      refundPair: !!row.paired, status,existingCount:row.existingCount,nonAccountingHint:hint,
     });
   }
   return { batchCreatedAt:createdAt,count:records.length,ready,duplicate,

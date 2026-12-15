@@ -8,7 +8,7 @@ import { previewBankBatchReversalCore } from "../src/db/bankBatchRollback.ts";
 import { migrateDatabase } from "../src/db/migrations.ts";
 import { parseNubankAccountCsv, inspectNubankAccountCsv, resolveNubankConflicts } from "../src/domain/nubankCsv.ts";
 import {
-  stageNubankRowsCore, listBankImportItemsCore, countPendingCore,
+  analyzeSmartBatchCore, stageNubankRowsCore, listBankImportItemsCore, countPendingCore,
   reviewBankItemCore, undoBankReviewCore, getPendingCategoryGroupCore,
   categorizePendingGroupCore, rememberCategoryGroupCore,
   getExistingTransactionMatchesCore, listMergedBankRowsCore, listExcludedBankRowsCore,
@@ -398,5 +398,48 @@ test("conflitos do arquivo não alteram novembro nem liberam uma versão diverge
   assert.deepEqual(sqlite.prepare("SELECT amountCents FROM bank_import_rows ORDER BY id").all()
     .map(r => r.amountCents), [1000,500,1300]);
   assert.equal(await countPendingCore(db), 3);
+  assert.equal(countActive(sqlite), 0);
+});
+
+test("compra e estorno integral com o mesmo ID sobrevivem a ordem, sobreposição e backup", async t => {
+  const { sqlite, db } = setup(t);
+  await migrateDatabase(db);
+  const stage = rows => atomic(sqlite, () => stageNubankRowsCore(db, rows));
+  const purchase = debit(88,"25.10","POSTO","01/12/2026");
+  const refund = "01/12/2026,25.10," + uuid(88) + ",Estorno de compra no débito - POSTO\n";
+  const first = await stage(parseNubankAccountCsv(header + purchase));
+  const pair = inspectNubankAccountCsv(header + refund + purchase + refund);
+  const both = resolveNubankConflicts(pair, ["pair"]);
+  const second = await stage(both);
+  assert.deepEqual([second.created,second.repeated],[1,1]);
+  for (const batch of [first,second]) {
+    const a = await analyzeSmartBatchCore(db, batch.batchCreatedAt);
+    assert.equal(a.ready, 0);
+    assert.equal(a.items[0].refundPair, true);
+  }
+  const backup = backupV4(sqlite);
+  assert.equal(backup.bankImportRows.length, 2);
+  const corrupt = structuredClone(backup);
+  corrupt.bankImportRows[1].amountCents++;
+  assert.throws(() => parseBackupFile(corrupt), /Estorno incompatível/);
+  await atomic(sqlite, () => replaceTransactions(db, backup));
+  assert.equal((await stage(both)).repeated, 2);
+  assert.equal((await stage(parseNubankAccountCsv(header + refund))).repeated, 1);
+  assert.equal(countActive(sqlite), 0);
+  assert.equal(await countPendingCore(db), 2);
+});
+
+test("dezembro: linhas 17 e 18 não entram na prévia das demais despesas", async t => {
+  const { sqlite, db } = setup(t);
+  await migrateDatabase(db);
+  const csv = readFileSync(new URL("./fixtures/qa-dezembro.csv", import.meta.url), "utf8");
+  const review = inspectNubankAccountCsv(csv);
+  assert.deepEqual(review.conflicts[0].map(v => v.lines[0]), [17,18]);
+  const rows = resolveNubankConflicts(review, ["pair"]);
+  const stage = () => atomic(sqlite, () => stageNubankRowsCore(db, rows));
+  const batch = await stage();
+  const a = await analyzeSmartBatchCore(db, batch.batchCreatedAt);
+  assert.deepEqual([a.count,a.ready,a.nonAccounting,a.expenseCents,a.incomeCents], [17,15,2,13500,0]);
+  assert.equal((await stage()).repeated, 17);
   assert.equal(countActive(sqlite), 0);
 });

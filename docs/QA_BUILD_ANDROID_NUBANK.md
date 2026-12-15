@@ -83,11 +83,13 @@ O utilitário informa os números das linhas de cada grupo. Cria ao lado do orig
 
 ### Validar a correção em um APK atualizado
 
-Em base de teste vazia, use [o exemplo fictício de dezembro](../tests/fixtures/qa-dezembro.csv). O exemplo simula compra e estorno, sem inferir a causa no arquivo real.
+Em base de teste vazia, use [o exemplo fictício de dezembro](../tests/fixtures/qa-dezembro.csv). Ele simula uma saída na linha 17 e o estorno integral na linha 18.
 
-1. Selecionar o arquivo. Conferir saídas e entradas de R$ 20 nas linhas 2 e 18. Cancelar. Nenhum lote novo.
-2. Selecionar novamente, deixar o grupo de fora e continuar. Esperar 15 itens na fila. Nenhuma criação de transações até aprovar.
-3. Repetir escolhendo apenas a linha 18. Esperar uma nova pendência e 15 conhecidas. Repetir a mesma escolha e conferir zero novas.
-4. Escolher a linha 2 depois da 18. Esperar conflito com a origem gravada, sem alterar o lote nem criar outra transação.
+1. Selecionar o arquivo. Conferir saída e entrada de R$ 20 nas linhas 17 e 18. Cancelar. Nenhum lote novo.
+2. Selecionar novamente, escolher **Revisar as duas movimentações** e continuar. Esperar 17 pendências, 15 prontas (saídas de R$ 135,00) e duas sugestões de não contabilizar. Nenhum lançamento automático.
+3. Conferir as duas linhas. Se nenhuma foi contabilizada e ambas se anulam, marcar **Outro movimento sem impacto financeiro** em cada uma. Conferir as duas no histórico. Se uma saída já estiver lançada, revisar o histórico antes de decidir. Ignorar apenas o estorno não desfaz a saída.
+4. Reimportar e escolher o mesmo par. Esperar zero novas. Exportar v4, restaurar no APK atualizado em ambiente de teste, reabrir e repetir.
 
-A revisão preserva a regra de uma origem por ID. Se duas operações distintas compartilham o ID, apenas uma pode ser vinculada ao arquivo. Conferir a outra separadamente. Guarde o CSV, pois linhas deixadas de fora não são gravadas no histórico.
+A opção de par exige exatamente duas versões do mesmo identificador, uma saída e uma entrada explicitamente descrita como estorno, de mesmo valor e data igual ou posterior à saída. Para outros conflitos, escolher uma única versão ou deixar o grupo de fora. Estornos parciais, múltiplos e divergências com o histórico exigem conferência. Guarde o CSV original. Linhas deixadas de fora não são gravadas na fila.
+
+**Compatibilidade**. Antes da atualização, guardar o backup do APK anterior fora do app. O aplicativo atualizado lê os formatos anteriores. Para restaurar um backup que já inclua o novo par, usar a versão atualizada, pois a anterior não reconhece o sufixo interno do estorno.

@@ -30,7 +30,7 @@ import {
   saveImportRecoveryBackup, saveCancellationRecoveryBackup,
   saveReversalRecoveryBackup,
 } from "@/src/services/backupFile";
-import { resolveNubankConflicts, type NubankCsvReview } from "@/src/domain/nubankCsv";
+import { fullRefundPair, resolveNubankConflicts, type ConflictChoice, type NubankCsvReview } from "@/src/domain/nubankCsv";
 import { selectNubankAccountCsv } from "@/src/services/nubankImportFile";
 
 const money = (v:number) => (v/100).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
@@ -78,7 +78,7 @@ export default function NubankImport() {
   const excludedVersion = useRef(0);
   const [busy,setBusy]=useState(false);
   const [review,setReview]=useState<NubankCsvReview|null>(null);
-  const [choices,setChoices]=useState<(number|null)[]>([]);
+  const [choices,setChoices]=useState<ConflictChoice[]>([]);
   const [notice,setNotice]=useState("");
   const [showHistory,setShowHistory]=useState(false);
   const [eventBatch,setEventBatch]=useState<number|null>(null);
@@ -142,7 +142,7 @@ export default function NubankImport() {
     }
     finally{setBusy(false);}
   }
-  async function prepareFile(file:NubankCsvReview, decisions:(number|null)[]){
+  async function prepareFile(file:NubankCsvReview, decisions:ConflictChoice[]){
     const rows=resolveNubankConflicts(file,decisions);
     const skipped=decisions.filter(line=>line===null).length;
     const suffix=skipped ? " Grupos deixados fora da fila: "+skipped+". Guarde o CSV para conferi-los." : "";
@@ -402,7 +402,8 @@ export default function NubankImport() {
 
   if(review){
     const group=review.conflicts[choices.length];
-    const selected=choices.filter(line=>line!==null).length;
+    const pair=group && fullRefundPair(group);
+    const selected=choices.reduce<number>((n,line)=>n+(line==="pair"?2:line===null?0:1),0);
     const count=review.rows.length+selected;
     return (
       <SafeAreaView style={styles.page}>
@@ -417,8 +418,16 @@ export default function NubankImport() {
             data={group} keyExtractor={item=>String(item.lines[0])}
             ListHeaderComponent={<View style={styles.block}>
               <Text style={styles.section}>Conflito {choices.length+1} de {review.conflicts.length}</Text>
-              <Text style={styles.muted}>Estas linhas do mesmo CSV têm o mesmo identificador e dados diferentes. Escolha uma versão para revisar ou deixe o grupo de fora. Nada foi gravado.</Text>
-              <Text style={styles.hint}>Se forem operações distintas, confira o extrato antes de registrar separadamente as que ficarem de fora.</Text>
+              {pair ? <>
+                <Text style={styles.compareTitle}>Saída e estorno integral de {money(pair.debit.amountCents)}</Text>
+                <Text style={styles.muted}>Mesmo identificador, valores opostos. Confira as duas linhas abaixo. Ao manter o par, ambas ficam para revisão individual. Nenhuma entra no total automaticamente.</Text>
+                <Pressable style={styles.primary} onPress={()=>setChoices([...choices,"pair"])}>
+                  <Text style={styles.primaryText}>Revisar as duas movimentações</Text>
+                </Pressable>
+              </> : <>
+                <Text style={styles.muted}>Estas linhas do mesmo CSV têm o mesmo identificador e dados diferentes. Escolha uma versão para revisar ou deixe o grupo de fora. Nada foi gravado.</Text>
+                <Text style={styles.hint}>Se forem operações distintas, confira o extrato antes de registrar separadamente as que ficarem de fora.</Text>
+              </>}
               <Pressable style={styles.chip} onPress={()=>setChoices([...choices,null])}>
                 <Text style={styles.actionText}>Deixar este grupo de fora</Text>
               </Pressable>
@@ -431,9 +440,9 @@ export default function NubankImport() {
                 <Text style={styles.hint}>Linha {lines[0]} · {dateBr(row.dateISO)}{lines.length>1?" · "+lines.length+" ocorrências":""}</Text>
                 <Text style={styles.compareTitle}>{row.description}</Text>
                 <Text style={styles.value}>{row.type==="income"?"Entrada":"Saída"} de {money(row.amountCents)}</Text>
-                <Pressable style={styles.chip} onPress={()=>setChoices([...choices,lines[0]])}>
+                {!pair && <Pressable style={styles.chip} onPress={()=>setChoices([...choices,lines[0]])}>
                   <Text style={styles.actionText}>Usar somente a linha {lines[0]}</Text>
-                </Pressable>
+                </Pressable>}
               </View>
             )}
           />
@@ -544,7 +553,7 @@ export default function NubankImport() {
                       (row.status==="duplicate"?"Conferir duplicata":"Sem categoria")}</Text>
                     <Text style={styles.hint}>{row.status==="ready"?"Pronta para importar":
                       row.status==="duplicate"?"Possível duplicata":
-                      row.status==="category"?"Classificação pendente":"Não contabilizar?"}
+                      row.refundPair?"Saída e estorno · revisar":row.status==="category"?"Classificação pendente":"Não contabilizar?"}
                       {row.categoryOrigin ? ` · ${categoryOrigins[row.categoryOrigin]}` : ""}</Text>
                   </View>
                   <Text style={styles.value}>{row.type==="income"?"+":"−"}{money(row.amountCents)}</Text>
@@ -574,7 +583,7 @@ export default function NubankImport() {
                     {(row.status==="non_accounting"||showExcludeReasons)?(
                       <>
                         <Text style={styles.muted}>
-                          Nem todo Pix é transferência entre contas próprias. Escolha o motivo, se for o caso.
+                          {row.refundPair ? "Confira a saída e o estorno. Se os dois se anulam e nenhum foi lançado, marque ambos sem impacto financeiro, um por vez. Se a saída já foi contabilizada, confira o histórico antes de decidir." : "Nem todo Pix é transferência entre contas próprias. Escolha o motivo, se for o caso."}
                         </Text>
                         {([
                           ["own_transfer","Entre minhas próprias contas"],

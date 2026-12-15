@@ -1,5 +1,4 @@
 Data,Valor,Identificador,Descrição
-01/12/2026,-20.00,qa-dez-01,Compra no débito - Posto Exemplo
 02/12/2026,-2.00,qa-dez-02,Compra no débito - Padaria Exemplo
 03/12/2026,-3.00,qa-dez-03,Compra no débito - Padaria Exemplo
 04/12/2026,-4.00,qa-dez-04,Compra no débito - Padaria Exemplo
@@ -15,4 +14,5 @@ Data,Valor,Identificador,Descrição
 14/12/2026,-14.00,qa-dez-14,Compra no débito - Padaria Exemplo
 15/12/2026,-15.00,qa-dez-15,Compra no débito - Padaria Exemplo
 16/12/2026,-16.00,qa-dez-16,Compra no débito - Padaria Exemplo
+17/12/2026,-20.00,qa-dez-01,Compra no débito - Posto Exemplo
 17/12/2026,20.00,qa-dez-01,Estorno - Posto Exemplo

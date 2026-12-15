@@ -95,6 +95,10 @@ function parseAmount(value: string, line: number) {
 }
 function labelAndKey(raw: string) {
   const parts = raw.trim().split(/\s+-\s+/), title = normalize(parts[0]);
+  if (/^ESTORNO\b/.test(title)) {
+    const party = safeDisplay(parts.slice(1).join(" - ") || "Estorno");
+    return { label: "Estorno: " + party, key: "REFUND:" + normalize(party) };
+  }
   if (title.includes("PAGAMENTO DE FATURA")) {
     return { label: "Pagamento de fatura", key: "CARD_BILL" };
   }
@@ -108,10 +112,6 @@ function labelAndKey(raw: string) {
   if (title.includes("COMPRA NO DEBITO")) {
     const party = safeDisplay(parts.slice(1).join(" - ") || "Estabelecimento");
     return { label: "Débito: " + party, key: "DEBIT:" + normalize(party) };
-  }
-  if (title.startsWith("ESTORNO")) {
-    const party = safeDisplay(parts.slice(1).join(" - ") || "Estorno");
-    return { label: "Estorno: " + party, key: "REFUND:" + normalize(party) };
   }
   const label = safeDisplay(parts.slice(0, 2).join(" - "));
   return { label, key: "OTHER:" + normalize(label) };
@@ -180,13 +180,31 @@ export function inspectNubankAccountCsv(csv: string): NubankCsvReview {
   return review;
 }
 
-// Um ID bancário só pode ter uma origem. null significa deixar o grupo fora da fila.
-export function resolveNubankConflicts(review: NubankCsvReview, choices: readonly (number | null)[]) {
+export type ConflictChoice = number | "pair" | null;
+
+export function fullRefundPair(group: CsvVariant[]) {
+  if (group.length !== 2) return null;
+  const debit = group.find(v => v.row.type === "expense")?.row;
+  const refund = group.find(v => v.row.type === "income")?.row;
+  if (!debit || !refund || debit.sourceId !== refund.sourceId ||
+      debit.merchantKey.startsWith("REFUND:") || !refund.merchantKey.startsWith("REFUND:") ||
+      debit.amountCents !== refund.amountCents || refund.dateISO < debit.dateISO) return null;
+  return { debit, refund };
+}
+
+// O separador ":" não é aceito nos identificadores externos do CSV.
+export function resolveNubankConflicts(review: NubankCsvReview, choices: readonly ConflictChoice[]) {
   if (choices.length !== review.conflicts.length) throw new Error("Confira todos os conflitos.");
   const rows = [...review.rows];
   for (const [index, group] of review.conflicts.entries()) {
     const line = choices[index];
     if (line === null) continue;
+    if (line === "pair") {
+      const pair = fullRefundPair(group);
+      if (!pair) throw new Error("Estorno integral não confirmado.");
+      rows.push(pair.debit, { ...pair.refund, sourceId: pair.refund.sourceId + ":refund" });
+      continue;
+    }
     const selected = group.find(v => v.lines[0] === line);
     if (!selected) throw new Error("Linha inválida para este conflito.");
     rows.push(selected.row);
