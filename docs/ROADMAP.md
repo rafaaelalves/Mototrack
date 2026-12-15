@@ -1,5 +1,7 @@
 # Roadmap do Mototrack
 
+**[Teste conjunto de dezembro e turnos](QA_TURNOS_ANDROID.md)** · Por decisão do proprietário, 0 e 1A seguem juntas para teste em aparelho. A integração continua condicionada ao aceite. Repasses e calibração por abastecimentos ficam para depois.
+
 **Revisão de 14/12/2026** · [Estado verificado](CURRENT_STATE.md) · [Visão de produto](PRODUCT_VISION.md) · [Critérios de entrega](RELEASE_CRITERIA.md)
 
 **Agora**, o entregador precisa conseguir restaurar seus dados, revisar um extrato grande e confiar nos totais. **Depois**, deve conseguir encerrar um turno e entender a margem estimada. A análise por turno depende de um histórico confiável.
@@ -9,7 +11,7 @@
 | Etapa | Resultado para o entregador | Quando avançar |
 |---|---|---|
 | **0 · Em revisão** | Recuperar o banco e importar um extrato com controle sobre cada decisão | Candidato técnico aprovado, cenários críticos no Android conferidos e integração autorizada pelo proprietário |
-| **1A · Prioridade escolhida** | Fechar o turno com custos da moto, gastos específicos e margem estimada em R$, R$/h e R$/km | Explicar cada parcela, preservar o histórico, funcionar offline e evitar dupla contagem |
+| **1A · Em teste** | Fechar o turno com custos da moto, gastos específicos e margem estimada em R$, R$/h e R$/km | Explicar cada parcela, preservar o histórico, funcionar offline e evitar dupla contagem |
 | **1B · Proposta** | Conferir o que foi ganho, recebido e continua pendente | Conciliar repasses parciais ou agrupados sem duplicar entradas, inclusive entre meses |
 | **1C · Evolução desejada** | Ajustar estimativas com consumo e manutenção reais do veículo | Medições confiáveis por veículo, período e amostra visíveis, atualização consentida e sem reescrever turnos fechados |
 | **2 · Decisões** | Comparar turnos semelhantes e planejar a renda | Mostrar cobertura, amostra e incerteza. Validar as projeções em períodos já encerrados |

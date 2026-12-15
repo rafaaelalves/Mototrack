@@ -206,12 +206,13 @@ test("duplicação dentro do CSV é exceção, não deve quebrar lote",async t=>
   assert.equal(createReadyPreview(a).entries.length,1);
 });
 
-test("migração v3→v4 conserva dados e adiciona estado mesclado",async t=>{
-  const {sql,db,batch}=await seed(t);
+test("migração v3→v5 conserva dados e adiciona estado mesclado",async t=>{
+  const {sql,db}=await seed(t);
   // Reconstituir tabela v3 com os dados atuais para testar o caminho incremental.
   sql.exec("ALTER TABLE bank_import_rows RENAME TO bank_import_rows_v4;");
   sql.exec("CREATE TABLE bank_import_rows AS SELECT id,source,sourceId,dateISO,type,amountCents,description,merchantKey,suggestedCategory,suggestedAction,status,category,transactionId,createdAt,updatedAt FROM bank_import_rows_v4;");
   sql.exec("DROP TABLE bank_import_rows_v4;");
+  sql.exec("DROP TABLE shift_links; DROP TABLE shift_revisions; DROP TABLE work_shifts; DROP TABLE vehicles;");
   sql.exec("PRAGMA user_version=3;");
   await migrateDatabase(db);
   assert.equal(sql.prepare("PRAGMA user_version").get().user_version,DATABASE_VERSION);

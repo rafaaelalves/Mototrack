@@ -85,6 +85,15 @@ export default function RootLayout() {
               }}
             />
             <Stack.Screen
+              name="shifts"
+              options={{
+                presentation: "card",
+                headerShown: false,
+                animation: "fade",
+                contentStyle: { backgroundColor: "transparent" },
+              }}
+            />
+            <Stack.Screen
               name="settings"
               options={{
                 presentation: "card",

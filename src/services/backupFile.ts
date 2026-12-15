@@ -9,6 +9,24 @@ import { parseBackupFile } from "../domain/backupValidation";
 
 const MAX_IMPORT_BYTES = 25 * 1024 * 1024;
 
+function checkedJson(backup: BackupFile) {
+  const json = JSON.stringify(backup);
+  // Em UTF-8 cada unidade UTF-16 ocupa no máximo três bytes. Evite alocar
+  // outra cópia inteira do arquivo em aparelhos com pouca memória.
+  let bytes = 0;
+  if (json.length * 3 > MAX_IMPORT_BYTES) {
+    for (const symbol of json) {
+      const code = symbol.codePointAt(0)!;
+      bytes += code < 128 ? 1 : code < 2048 ? 2 : code < 65536 ? 3 : 4;
+      if (bytes > MAX_IMPORT_BYTES) break;
+    }
+  }
+  if (bytes > MAX_IMPORT_BYTES) {
+    throw new Error("A cópia excede o limite de restauração de 25 MB.");
+  }
+  return json;
+}
+
 function backupFileName(prefix: string): string {
   const now = new Date();
   const date = now.toISOString().slice(0, 10);
@@ -23,7 +41,7 @@ async function saveLocalBackup(
   await dir.create({ intermediates: true, idempotent: true });
 
   const file = new File(dir, backupFileName(prefix));
-  const json = JSON.stringify(backup, null, 2);
+  const json = checkedJson(backup);
 
   // Não sobrescrever um backup existente por engano.
   file.create({ intermediates: true, overwrite: false });
@@ -31,6 +49,9 @@ async function saveLocalBackup(
 
   // Verificação simples de gravação antes de oferecer restaurar dados.
   const readBack = await file.text();
+  if (file.size > MAX_IMPORT_BYTES) {
+    throw new Error("A cópia excede o limite de restauração de 25 MB.");
+  }
   if (readBack !== json) {
     throw new Error("A cópia de segurança não pôde ser verificada.");
   }
@@ -136,15 +157,27 @@ export async function restoreBackupFile(db: SQLiteDatabase, file: File) {
 
     // Validação completa de todos os registros antes de abrir confirmação.
     const backup = parseBackupFile(parsed);
+    // Conferir o tamanho normalizado antes de substituir a base.
+    checkedJson(backup);
     await assertCanReplaceBackup(db, backup);
-    const current = await db.getFirstAsync<{ count: number }>(
-      "SELECT COUNT(*) AS count FROM transactions;",
+    const current = await db.getFirstAsync<{ count: number; shifts: number; vehicles: number }>(
+      `SELECT COUNT(*) AS count, (SELECT COUNT(*) FROM work_shifts) AS shifts,
+        (SELECT COUNT(*) FROM vehicles) AS vehicles FROM transactions;`,
     );
-    const currentCount = current?.count ?? 0;
+    const warnings = [
+      backup.version === 1 && "A versão 1 não contém fila, regras ou histórico bancário.",
+      backup.version === 2 && "A versão 2 não contém histórico de cancelamentos e reversões.",
+      backup.version < 5 && "Esta versão não contém veículos ou turnos. Os atuais serão removidos.",
+    ].filter(Boolean);
 
     Alert.alert(
       "Confirmar restauração",
-      `Backup de ${readableDate(backup.exportedAt)} com ${backup.transactions.length} lançamentos, ${backup.bankImportRows.length} movimentações de extrato e ${backup.bankImportRules.length} regras.\n\nAtualmente há ${currentCount} lançamentos (incluindo excluídos).\n\n${backup.version === 1 ? "Atenção: backup v1 não contém fila, regras ou histórico. " : backup.version === 2 ? "Atenção: backup v2 contém filas e regras, mas não guarda o histórico de cancelamentos e reversões. " : ""}Uma cópia local de recuperação será salva e verificada antes de substituir os dados. Deseja continuar?`,
+      [
+        `Backup de ${readableDate(backup.exportedAt)} com ${backup.transactions.length} lançamentos, ${backup.bankImportRows.length} movimentações de extrato, ${backup.bankImportRules.length} regras, ${backup.shiftData.vehicles.length} veículos e ${backup.shiftData.shifts.length} turnos.`,
+        `Todos os dados atuais serão substituídos, incluindo ${current?.count ?? 0} lançamentos (incluindo excluídos), ${current?.vehicles ?? 0} veículos e ${current?.shifts ?? 0} turnos com suas revisões.`,
+        ...warnings,
+        "Uma cópia local de recuperação será salva e verificada antes da substituição. Deseja continuar?",
+      ].join("\n\n"),
       [
         { text: "Cancelar", style: "cancel" },
         {
