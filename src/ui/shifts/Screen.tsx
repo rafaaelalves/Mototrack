@@ -122,7 +122,7 @@ export function Button({
     </Pressable>
   );
 }
-function Field({
+export function Field({
   label,
   value,
   set,
@@ -226,6 +226,7 @@ export function Profile({
   vehicle: Vehicle;
   save: (v: Vehicle) => void;
 }) {
+  const [ownership, choose] = useState(vehicle.ownership);
   const [name, setName] = useState(vehicle.name),
     [r, set] = useState(rates(vehicle));
   return (
@@ -236,6 +237,24 @@ export function Profile({
         novos turnos.
       </Text>
       <Field label="Nome do veículo" value={name} set={setName} text />
+      <View style={s.row}>
+        {(["owned", "rented"] as const).map((k) => (
+          <Button
+            key={k}
+            label={
+              (ownership === k ? "✓ " : "") +
+              (k === "owned" ? "Próprio" : "Alugado")
+            }
+            press={() => choose(ownership === k ? undefined : k)}
+          />
+        ))}
+      </View>
+      {ownership === "rented" && (
+        <Text style={s.body}>
+          O aluguel fica fora da margem. Reserve apenas a manutenção que você
+          paga.
+        </Text>
+      )}
       <RatesForm value={r} set={set} />
       <Button
         primary
@@ -243,7 +262,7 @@ export function Profile({
         press={() => {
           if (!name.trim()) return Alert.alert("Dê um nome ao veículo");
           try {
-            save(withRates({ ...vehicle, name: name.trim() }, r));
+            save(withRates({ ...vehicle, ownership, name: name.trim() }, r));
           } catch (e) {
             warn(e);
           }
@@ -878,6 +897,17 @@ function Home({
                 })
               }
             />
+            {!receipt && (
+              <Button
+                label="Abastecimentos e manutenção"
+                press={() =>
+                  router.push({
+                    pathname: "/vehicle",
+                    params: { vehicleId: selected.id },
+                  })
+                }
+              />
+            )}
             <Button
               label={"Editar " + selected.name}
               press={() => open({ kind: "vehicle", vehicle: selected })}

@@ -53,7 +53,7 @@ async function setup(t) {
 test("v5 preserva turno e entrada entre meses, sem presumir pagamento", async (t) => {
   const db = await setup(t);
   await db.execAsync(`
-    DROP TRIGGER release_shift_payments;
+    DROP TABLE vehicle_logs; DROP TRIGGER release_shift_payments;
     DROP TABLE shift_payments;
     PRAGMA user_version=5;
     INSERT INTO transactions(id,dateISO,type,amountCents,title,category,createdAt,updatedAt)

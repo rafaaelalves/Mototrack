@@ -69,7 +69,7 @@ async function setup(t) {
 test("migração v4 preserva o extrato e origens sem fabricar turnos", async (t) => {
   const db = await setup(t);
   await db.execAsync(`
-    DROP TRIGGER release_shift_payments; DROP TABLE shift_payments; DROP TABLE shift_links;
+    DROP TABLE vehicle_logs; DROP TRIGGER release_shift_payments; DROP TABLE shift_payments; DROP TABLE shift_links;
     DROP TABLE shift_revisions;
     DROP TABLE work_shifts;
     DROP TABLE vehicles;
@@ -88,7 +88,7 @@ test("migração v4 preserva o extrato e origens sem fabricar turnos", async (t)
   const before = await snapshot();
   await migrateDatabase(db);
   await migrateDatabase(db);
-  assert.equal((await db.getFirstAsync("PRAGMA user_version")).user_version, 6);
+  assert.equal((await db.getFirstAsync("PRAGMA user_version")).user_version, 7);
   assert.deepEqual(await snapshot(), before);
   assert.deepEqual(await readShiftData(db), { vehicles: [], shifts: [], revisions: [] });
 });

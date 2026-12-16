@@ -1,10 +1,10 @@
 # Roadmap do Mototrack
 
-**[Teste conjunto de dezembro e turnos](QA_TURNOS_ANDROID.md)** · Por decisão do proprietário, 0 e 1A seguem juntas para teste em aparelho. A integração continua condicionada ao aceite. Repasses e calibração por abastecimentos ficam para depois.
+**[Diário da moto](QA_VEICULO.md)** · A candidata de 1C reúne importação, turnos e repasses. A integração continua condicionada ao aceite em aparelho.
 
-**Revisão de 14/12/2026** · [Estado verificado](CURRENT_STATE.md) · [Visão de produto](PRODUCT_VISION.md) · [Critérios de entrega](RELEASE_CRITERIA.md)
+[Estado verificado](CURRENT_STATE.md) · [Visão de produto](PRODUCT_VISION.md) · [Critérios de entrega](RELEASE_CRITERIA.md)
 
-**Agora**, o entregador precisa conseguir restaurar seus dados, revisar um extrato grande e confiar nos totais. **Depois**, deve conseguir encerrar um turno e entender a margem estimada. A análise por turno depende de um histórico confiável.
+**Agora** queremos conferir se o histórico da moto ajuda a estimar a margem sem exigir que o entregador conheça o custo por km de antemão. Depois, comparar turnos com dados suficientes e explicitar o que ainda falta preencher.
 
 ## Ordem das entregas
 
@@ -12,8 +12,8 @@
 |---|---|---|
 | **0 · Em revisão** | Recuperar o banco e importar um extrato com controle sobre cada decisão | Candidato técnico aprovado, cenários críticos no Android conferidos e integração autorizada pelo proprietário |
 | **1A · Em teste** | Fechar o turno com custos da moto, gastos específicos e margem estimada em R$, R$/h e R$/km | Explicar cada parcela, preservar o histórico, funcionar offline e evitar dupla contagem |
-| **1B · Em validação** | Conferir o que foi ganho, recebido e continua pendente | Conciliar repasses parciais ou agrupados sem duplicar entradas, inclusive entre meses |
-| **1C · Evolução desejada** | Ajustar estimativas com consumo e manutenção reais do veículo | Medições confiáveis por veículo, período e amostra visíveis, atualização consentida e sem reescrever turnos fechados |
+| **1B · Retorno inicial positivo** | Conferir o que foi ganho, recebido e continua pendente | Conciliar repasses parciais ou agrupados sem duplicar entradas, inclusive entre meses |
+| **1C · Em validação** | Ajustar estimativas com consumo e manutenção reais do veículo | Medições confiáveis por veículo, período e amostra visíveis, atualização consentida e sem reescrever turnos fechados |
 | **2 · Decisões** | Comparar turnos semelhantes e planejar a renda | Mostrar cobertura, amostra e incerteza. Validar as projeções em períodos já encerrados |
 | **3–4 · Exploração** | Facilitar acesso aos dados e reduzir digitação | Demonstrar demanda, viabilidade técnica, permissões e benefício antes de assumir cada integração |
 
@@ -51,7 +51,7 @@ O proprietário escolheu receber uma **primeira estimativa de margem** já no re
 
 ### 1C · Aprender com o uso do veículo
 
-Registrar abastecimentos e manutenção por veículo próprio ou alugado. Calcular consumo entre tanques completos, lidar com abastecimentos parciais e acompanhar revisões por km ou tempo. Comparar custo observado e estimado para sugerir novos parâmetros. Exibir o intervalo usado e manter a escolha manual quando faltarem dados. Avaliar aluguel, custos fixos e lucro econômico separadamente.
+Validar o [diário da moto](QA_VEICULO.md) no uso real. Conferir consumo ponderado, abastecimentos parciais, reinício após lacunas, custo por km e revisões por km ou data. Medir se a sugestão reduz o esforço de preencher o perfil. Manter aplicação individual e consentida das taxas. Antes de avançar para comparações, observar se vale reaproveitar os dados das despesas de combustível e manutenção já lançadas. Avaliar aluguel e custos fixos separadamente.
 
 ## Depois da Fase 1
 

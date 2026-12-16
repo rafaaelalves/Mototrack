@@ -1,3 +1,4 @@
+import { parseVehicleLogs, type VehicleLog } from "./vehicleLog.ts";
 import { deliveryReceipts, parsePayments, type Payment } from "./payments.ts";
 import { parseShiftData, type ShiftData } from "./shifts.ts";
 import type { Transaction } from "./transaction";
@@ -53,7 +54,8 @@ export type BankImportEventBackup = {
   occurredAt: number;
 };
 export type BackupFile = {
-  version: 1 | 2 | 3 | 4 | 5 | 6;
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7;
+  vehicleLogs: VehicleLog[];
   payments: Payment[];
   shiftData: ShiftData;
   exportedAt: number;
@@ -325,9 +327,9 @@ export function parseBackupFile(input: unknown): BackupFile {
   const file = objectAt(input, "O backup");
   if (
     file.version !== 1 && file.version !== 2 && file.version !== 3 &&
-    file.version !== 4 && file.version !== 5 && file.version !== 6
+    file.version !== 4 && file.version !== 5 && file.version !== 6 && file.version !== 7
   ) {
-    throw new Error("Versão de backup incompatível. Esperadas: 1, 2, 3, 4, 5 ou 6.");
+    throw new Error("Versão de backup incompatível. Esperadas: 1, 2, 3, 4, 5, 6 ou 7.");
   }
   const exportedAt = integerAt(file.exportedAt, "Data de exportação");
   if (!Array.isArray(file.transactions)) {
@@ -348,7 +350,8 @@ export function parseBackupFile(input: unknown): BackupFile {
   const shiftData: ShiftData = file.version >= 5
     ? parseShiftData(file.shiftData)
     : { vehicles: [], shifts: [], revisions: [] };
-  const payments = file.version === 6
+  const vehicleLogs = file.version === 7 ? parseVehicleLogs(file.vehicleLogs, shiftData.vehicles) : [];
+  const payments = file.version >= 6
     ? parsePayments(file.payments, shiftData.shifts, deliveryReceipts(transactions))
     : [];
   // Alterações e exclusões lógicas deixam o custo pendente de revisão.
@@ -361,7 +364,7 @@ export function parseBackupFile(input: unknown): BackupFile {
     }
   }
   if (file.version === 1) {
-    return { version: 1, exportedAt, transactions, shiftData, payments, bankImportRows: [], bankImportRules: [], bankImportBatches: [], bankImportEvents: [] };
+    return { version: 1, exportedAt, transactions, shiftData, payments, vehicleLogs, bankImportRows: [], bankImportRules: [], bankImportBatches: [], bankImportEvents: [] };
   }
   if (!Array.isArray(file.bankImportRows) || !Array.isArray(file.bankImportRules)) {
     throw new Error("Backup v2 precisa conter a fila de extratos e as regras.");
@@ -411,7 +414,7 @@ export function parseBackupFile(input: unknown): BackupFile {
 
   if (file.version === 2) {
     return {
-      version: 2, exportedAt, transactions, shiftData, payments, bankImportRows: rows,
+      version: 2, exportedAt, transactions, shiftData, payments, vehicleLogs, bankImportRows: rows,
       bankImportRules: rules, bankImportBatches: [], bankImportEvents: [],
     };
   }
@@ -445,7 +448,7 @@ export function parseBackupFile(input: unknown): BackupFile {
     }
   }
   return {
-    version: file.version, exportedAt, transactions, shiftData, payments, bankImportRows: rows,
+    version: file.version, exportedAt, transactions, shiftData, payments, vehicleLogs, bankImportRows: rows,
     bankImportRules: rules, bankImportBatches: batches, bankImportEvents: events,
   };
 }

@@ -71,7 +71,7 @@ test("schema legado recebe colunas sem alterar ID e valor monetário", async (t)
   assert.equal(item.deletedAt, null);
   assert.equal(item.notes, null);
   assert.equal(item.distanceMeters, null);
-  assert.equal(sqlite.prepare("PRAGMA user_version;").get().user_version, 6);
+  assert.equal(sqlite.prepare("PRAGMA user_version;").get().user_version, 7);
 });
 
 test("migração é idempotente e mantém exclusões lógicas", async (t) => {
@@ -123,7 +123,7 @@ function applyHistoricalSchema(sqlite, version) {
 }
 
 for (const version of [1, 2, 3]) {
-  test(`migra banco histórico v${version} para v6 preservando dados e índices`, async (t) => {
+  test(`migra banco histórico v${version} para v7 preservando dados e índices`, async (t) => {
     const { db, sqlite } = makeDatabase();
     t.after(() => sqlite.close());
     applyHistoricalSchema(sqlite, 1);
@@ -169,7 +169,7 @@ for (const version of [1, 2, 3]) {
       assert.equal(batch.lastDate, "2026-05-04");
     }
     assert.deepEqual(snapshot(), before);
-    assert.equal(sqlite.prepare("PRAGMA user_version").get().user_version, 6);
+    assert.equal(sqlite.prepare("PRAGMA user_version").get().user_version, 7);
     assert.equal(sqlite.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
     const indexes = sqlite.prepare("SELECT name FROM sqlite_master WHERE type='index'").all().map(r => r.name);
     for (const name of ["idx_transactions_active_date", "idx_bank_import_pending",

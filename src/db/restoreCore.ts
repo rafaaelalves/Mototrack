@@ -1,3 +1,4 @@
+import { readLogSnapshots, insertVehicleLog } from "./vehicleLog.ts";
 import type { SQLiteDatabase } from "expo-sqlite";
 import {
   parseBackupFile, type BackupFile,
@@ -29,7 +30,8 @@ export async function readBackup(db: SQLiteDatabase): Promise<BackupFile> {
   );
 
   return parseBackupFile({
-    version: 6,
+    version: 7,
+    vehicleLogs: await readLogSnapshots(db),
     payments: await readPayments(db),
     shiftData: await readShiftData(db),
     exportedAt: Date.now(),
@@ -91,6 +93,7 @@ export async function assertCanReplaceBackup(
       OR EXISTS(SELECT 1 FROM bank_import_rules)
       OR EXISTS(SELECT 1 FROM bank_import_batches)
       OR EXISTS(SELECT 1 FROM bank_import_batch_events)
+      OR EXISTS(SELECT 1 FROM vehicle_logs)
       OR EXISTS(SELECT 1 FROM vehicles)
       OR EXISTS(SELECT 1 FROM work_shifts)
       OR EXISTS(SELECT 1 FROM shift_revisions)
@@ -113,6 +116,7 @@ export async function replaceTransactions(
   await connection.runAsync("DELETE FROM shift_links;");
   await connection.runAsync("DELETE FROM shift_revisions;");
   await connection.runAsync("DELETE FROM work_shifts;");
+  await connection.runAsync("DELETE FROM vehicle_logs;");
   await connection.runAsync("DELETE FROM vehicles;");
   // As tabelas de estágio referenciam os IDs das transações.
   await connection.runAsync("DELETE FROM bank_import_batch_events;");
@@ -172,6 +176,7 @@ export async function replaceTransactions(
     );
   }
   await replaceShiftData(connection, data.shiftData);
+  for (const log of data.vehicleLogs) await insertVehicleLog(connection, log);
   for (const payment of data.payments) {
     await connection.runAsync(
       "INSERT INTO shift_payments (shiftId, transactionId, amountCents) VALUES (?, ?, ?);",
