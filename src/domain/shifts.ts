@@ -3,7 +3,11 @@ export type Rates = {
   priceMilli: number | null;
   reserveMilli: number | null;
 };
-export type Vehicle = Rates & { id: string; name: string };
+export type Vehicle = Rates & {
+  id: string;
+  name: string;
+  ownership?: "owned" | "rented";
+};
 export type DirectCost = {
   label: string;
   amountCents: number;
@@ -168,7 +172,13 @@ function id(value: unknown) {
 }
 function parseVehicle(input: unknown): Vehicle {
   const v = record(input);
+  const ownership = v.ownership;
+  check(
+    ownership === undefined || ownership === "owned" || ownership === "rented",
+    "o tipo do veículo",
+  );
   return {
+    ...(ownership === undefined ? {} : { ownership }),
     id: id(v.id),
     name: text(v.name, "o nome da moto", true),
     consumptionMilli: optional(v.consumptionMilli, "o consumo", 1, 1e9),

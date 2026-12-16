@@ -93,6 +93,7 @@ export default function RootLayout() {
                 contentStyle: { backgroundColor: "transparent" },
               }}
             />
+            <Stack.Screen name="vehicle" options={{contentStyle:{backgroundColor:"transparent"}}} />
             <Stack.Screen
               name="shifts"
               options={{

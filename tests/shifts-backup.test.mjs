@@ -1,3 +1,4 @@
+import { readVehicleLogs, saveVehicleLog, deleteVehicleLog } from "../src/db/vehicleLog.ts";
 import { readFileSync } from "node:fs";
 import { inspectNubankAccountCsv, resolveNubankConflicts } from "../src/domain/nubankCsv.ts";
 import { calculateShift, needsReview } from "../src/domain/shifts.ts";
@@ -71,7 +72,7 @@ function fixture() {
 }
 
 test("v5 mantém valores congelados mesmo após alteração e exclusão do lançamento", () => {
-  assert.deepEqual(parseBackupFile(fixture()), { ...fixture(), payments: [] });
+  assert.deepEqual(parseBackupFile(fixture()), { ...fixture(), payments: [], vehicleLogs: [] });
 });
 
 test("v5 rejeita turno sem dados ou vínculo ausente antes de apagar qualquer registro", async () => {
@@ -127,9 +128,9 @@ async function database(t) {
   return { db, restore: (file) => db.withTransactionAsync(() => core.replaceTransactions(db, file)) };
 }
 
-test("SQLite atualiza v5 para v6, restaura revisões e vínculos e reverte falha na gravação", async (t) => {
+test("SQLite atualiza v5 para v7, restaura revisões e vínculos e reverte falha na gravação", async (t) => {
   const { db, restore } = await database(t);
-  const original = { ...fixture(), version: 6, payments: [] };
+  const original = { ...fixture(), version: 7, payments: [], vehicleLogs: [] };
   await restore(fixture());
   const copy = JSON.parse(JSON.stringify(await core.readBackup(db)));
   assert.deepEqual({ ...copy, exportedAt: original.exportedAt }, original);
@@ -207,7 +208,7 @@ function paidFixture() {
 }
 
 test("v6 recusa vínculos inválidos antes da primeira escrita", async () => {
-  assert.deepEqual(parseBackupFile(paidFixture()), paidFixture());
+  assert.deepEqual(parseBackupFile(paidFixture()), { ...paidFixture(), vehicleLogs: [] });
   for (const modify of [
     (f) => delete f.payments,
     (f) => f.payments.push({ ...f.payments[0], amountCents: 1 }),
@@ -228,8 +229,8 @@ test("v6 recusa vínculos inválidos antes da primeira escrita", async () => {
 
 test("SQLite restaura repasse entre meses, reverte falha e limpa vínculos ao voltar à v5", async (t) => {
   const { db, restore } = await database(t);
-  const original = paidFixture();
-  await restore(original);
+  const original = { ...paidFixture(), version: 7, vehicleLogs: [] };
+  await restore(paidFixture());
   const copy = JSON.parse(JSON.stringify(await core.readBackup(db)));
   assert.deepEqual({ ...copy, exportedAt: original.exportedAt }, original);
   await restore(copy);
@@ -251,4 +252,87 @@ test("v6 mantém a composição do ganho e exige que some o bruto", async (t) =>
   assert.deepEqual((await core.readBackup(db)).shiftData, file.shiftData);
   file.shiftData.shifts[0].grossBreakdown.baseCents += 1;
   assert.throws(() => parseBackupFile(file));
+});
+
+const fuel = {
+  id: "tanque", vehicleId: "moto", dateISO: "2026-06-01", odometerKm: 1500,
+  kind: "fuel", amountCents: 6000, litersMilli: 10000, full: true, restart: false,
+};
+const service = {
+  id: "troca", vehicleId: "moto", dateISO: "2026-06-02", odometerKm: 1520,
+  kind: "service", amountCents: 3500, name: "Óleo", intervalKm: 2000, dueDate: "2026-12-02",
+};
+
+test("v6 → v7 preserva repasses e histórico sem inferir abastecimentos", async (t) => {
+  const { db, restore } = await database(t);
+  await restore(paidFixture());
+  await db.execAsync("DROP TABLE vehicle_logs; PRAGMA user_version=6;");
+  await migrateDatabase(db);
+  await migrateDatabase(db);
+  const expected = { ...paidFixture(), version: 7, vehicleLogs: [] };
+  assert.deepEqual({ ...await core.readBackup(db), exportedAt: expected.exportedAt }, expected);
+  assert.equal((await db.getFirstAsync("PRAGMA integrity_check")).integrity_check, "ok");
+});
+
+test("diário recusa conflito, duplicata, regressão e veículo ausente sem afetar caixa e turnos", async (t) => {
+  const { db, restore } = await database(t);
+  await restore(paidFixture());
+  await saveVehicleLog(db, fuel);
+  await saveVehicleLog(db, service);
+  await assert.rejects(saveVehicleLog(db, fuel));
+  await assert.rejects(saveVehicleLog(db, { ...fuel, odometerKm: 1521 }, fuel));
+  await assert.rejects(saveVehicleLog(db, { ...fuel, vehicleId: "outra" }, fuel));
+  const edited = { ...fuel, restart: true };
+  await saveVehicleLog(db, edited, fuel);
+  await assert.rejects(saveVehicleLog(db, fuel, fuel));
+  await assert.rejects(deleteVehicleLog(db, fuel));
+  assert.deepEqual(await readVehicleLogs(db), [edited, service]);
+  await deleteVehicleLog(db, edited);
+  await assert.rejects(saveVehicleLog(db, edited, edited));
+  const expected = { ...paidFixture(), version: 7, vehicleLogs: [service] };
+  assert.deepEqual({ ...await core.readBackup(db), exportedAt: expected.exportedAt }, expected);
+});
+
+test("v7 valida antes de escrever, restaura diário atomicamente e limpa ao voltar à v6", async (t) => {
+  const { db, restore } = await database(t);
+  const file = { ...paidFixture(), version: 7, vehicleLogs: [fuel, service] };
+  for (const invalid of [
+    { ...file, vehicleLogs: undefined },
+    { ...file, vehicleLogs: [{ ...fuel, vehicleId: "outra" }] },
+    { ...file, vehicleLogs: [fuel, fuel] },
+    { ...file, payments: undefined },
+  ]) {
+    let writes = 0;
+    await assert.rejects(core.replaceTransactions({ runAsync: async () => writes++ }, invalid));
+    assert.equal(writes, 0);
+  }
+  await restore(file);
+  const copy = JSON.parse(JSON.stringify(await core.readBackup(db)));
+  await restore(copy);
+  await db.execAsync("CREATE TRIGGER falha BEFORE INSERT ON vehicle_logs BEGIN SELECT RAISE(ABORT,'falha'); END;");
+  copy.transactions[0].title = "Outro";
+  copy.vehicleLogs.pop();
+  await assert.rejects(restore(copy), /falha/);
+  assert.deepEqual({ ...await core.readBackup(db), exportedAt: file.exportedAt }, file);
+  await restore(paidFixture());
+  assert.deepEqual(await readVehicleLogs(db), []);
+});
+
+test("aceitar consumo do diário altera só o perfil, mantendo turno, repasse e caixa", async (t) => {
+  const { db, restore } = await database(t);
+  const { analyzeVehicle } = await import("../src/domain/vehicleLog.ts");
+  const { applyRate } = await import("../src/ui/shifts/vehicleForm.ts");
+  const file = { ...paidFixture(), version: 7, vehicleLogs: [fuel, { ...fuel, id:"tanque2", odometerKm:1820 }] };
+  await restore(file);
+  const before = await core.readBackup(db);
+  const v = before.shiftData.vehicles[0];
+  const stats = analyzeVehicle(before.vehicleLogs, v.id);
+  assert.equal(stats.consumptionMilli, 32000);
+  await saveVehicle(db, applyRate(v, "consumptionMilli", stats.consumptionMilli));
+  const after = await core.readBackup(db);
+  assert.equal(after.shiftData.vehicles[0].consumptionMilli, 32000);
+  assert.deepEqual(after.shiftData.shifts, before.shiftData.shifts);
+  assert.deepEqual(after.shiftData.revisions, before.shiftData.revisions);
+  assert.deepEqual(after.payments, before.payments);
+  assert.deepEqual(after.transactions, before.transactions);
 });

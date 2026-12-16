@@ -7,7 +7,7 @@ import type { SQLiteDatabase } from "expo-sqlite";
  * antigo criado antes da adoção do PRAGMA user_version. Nunca apagamos
  * dados para "corrigir" uma migração.
  */
-export const DATABASE_VERSION = 6;
+export const DATABASE_VERSION = 7;
 
 const REQUIRED_LEGACY_COLUMNS = [
   "id",
@@ -275,6 +275,18 @@ export async function migrateDatabase(db: SQLiteDatabase): Promise<void> {
           DELETE FROM shift_payments WHERE transactionId=OLD.id;
         END;
         PRAGMA user_version = 6;
+      `);
+    }
+
+    if (version.user_version < 7) {
+      await db.execAsync(`
+        CREATE TABLE vehicle_logs (
+          id TEXT PRIMARY KEY NOT NULL,
+          vehicleId TEXT NOT NULL REFERENCES vehicles(id),
+          snapshot TEXT NOT NULL
+        );
+        CREATE INDEX idx_vehicle_logs_vehicle ON vehicle_logs(vehicleId);
+        PRAGMA user_version = 7;
       `);
     }
 
