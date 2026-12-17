@@ -1,5 +1,7 @@
 # Critérios de entrega do Mototrack
 
+**[Fase 2](QA_RENTABILIDADE.md)** · Conferir totais ponderados, amostras mínimas, margens negativas, sobreposições, despesas alteradas, trajetos e edição pelo relatório. Exigir que a simulação preserve o caixa, separe datas de referência e avaliação e mostre o erro em mês encerrado. Validar retorno de tela e restauração dos campos opcionais em aparelho.
+
 **[Fase 1C](QA_VEICULO.md)** · Exigir migração v6 → v7 e restauração v7 com diário, turnos e repasses. Validar em aparelho as medições entre tanques cheios com parciais e lacunas, a separação por veículo, o primeiro limite de revisão e a correção de leituras. Confirmar que salvar no diário preserva o caixa e aplicar uma taxa mantém os turnos registrados e os demais parâmetros.
 
 **[Fase 1B](QA_REPASSES.md)** · Exigir migração v5 → v6 sem alterar caixa, histórico ou pendências, restauração v6 com vínculos e leitura de backups legados. Testar no Android os dois sentidos de cadastro, recebimentos parciais e agrupados entre meses, excesso, toque duplo, edição, desvinculação e reversão. Conferir que mudar o recebido preserva a margem e que fechar um turno sozinho preserva o caixa.

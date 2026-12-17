@@ -454,6 +454,12 @@ export default function Index() {
                 </Text>
               </View>
             </View>
+            <Pressable accessibilityRole="button"
+              onPress={() => router.push({pathname:"/profit",params:{month:selectedYear+"-"+String(selectedMonth).padStart(2,"0")}})}
+              style={({pressed})=>[styles.shiftsButton,{justifyContent:"space-between",opacity:pressed?0.7:1}]}>
+              <Text style={styles.shiftsLabel}>Rentabilidade dos turnos</Text>
+              <CaretRightIcon size={18} color="#FFCA8B" />
+            </Pressable>
           </View>
 
           <View style={styles.mainChartCard}>

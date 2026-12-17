@@ -2,7 +2,7 @@
 
 Controle offline de ganhos, despesas e quilometragem para entregadores. O objetivo é responder duas perguntas do dia a dia. **Quanto entrou e saiu no mês? Quanto sobrou pelo trabalho em cada turno?** A primeira já orienta o painel. A segunda aparece em Turnos, com a estimativa detalhada de custos da moto.
 
-> **Fase 1C** · A branch `feat/phase1-veiculo` inclui o diário da moto, os turnos e a conferência de recebimentos. [Roteiro Android](docs/QA_VEICULO.md). Guarde um backup externo antes de atualizar para v7.
+> **Fase 2** · Na branch `feat/phase2-rentabilidade`, abra **Rentabilidade dos turnos** no painel para comparar o mês ou simular metas. [Roteiro Android e exemplos de cálculo](docs/QA_RENTABILIDADE.md). Guarde um backup externo antes de atualizar.
 
 | Quero entender… | Onde começar |
 |---|---|
@@ -16,6 +16,7 @@ Controle offline de ganhos, despesas e quilometragem para entregadores. O objeti
 
 - **Lançamentos.** Cadastro, edição, exclusão lógica, consulta por período e detalhes. Entradas distinguem entregas, salário e receita única. Há categorias de despesas, notas e distância opcional. Valores em centavos e distâncias em metros.
 - **Turnos.** Início imediato ou registro retroativo, perfil da moto, gastos diretos, margem estimada por hora e por km e histórico de correções. O fechamento não cria lançamentos no caixa.
+- **Rentabilidade.** Compare margem por hora e km, abra as pendências e estime o tempo para uma meta a partir do seu histórico. A seleção por mês, últimos 90 dias ou histórico completo aceita filtro por moto.
 - **Repasses.** Ao lançar uma entrada de Entregas, preencha o turno ali mesmo ou vincule um existente. Também é possível conferir pelo histórico. Um depósito pode pagar vários turnos e um turno pode receber em parcelas.
 - **Diário da moto.** Em Turnos → Abastecimentos e manutenção, acompanhe consumo entre tanques cheios, valor por km e revisões. Aplique cada sugestão ao perfil se desejar. Os registros do diário mantêm o caixa intacto.
 - **Painel.** Entradas, saídas e resultado registrado do mês, categorias, gráfico mensal e receitas de entregas da semana atual. A tendência extrapola apenas entregas. O resultado registrado depende dos lançamentos e pode diferir do saldo bancário.
@@ -27,7 +28,7 @@ Controle offline de ganhos, despesas e quilometragem para entregadores. O objeti
 O projeto usa React Native, Expo SDK 54, Expo Router, TypeScript e `expo-sqlite`. Para testar a candidata combinada, use Git, Node 22.24.0 (arquivo `.nvmrc`) e npm com o lockfile do projeto.
 
 ```sh
-git clone --branch feat/phase1-veiculo https://github.com/rafaaelalves/Mototrack.git
+git clone --branch feat/phase2-rentabilidade https://github.com/rafaaelalves/Mototrack.git
 cd Mototrack
 git rev-parse HEAD
 npm ci

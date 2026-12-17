@@ -6,6 +6,7 @@ import {
 } from "@/src/db/shifts";
 import {
   calculateShift,
+  parseDistanceParts,
   needsReview,
   type WorkShift,
   type Vehicle,
@@ -71,6 +72,7 @@ export function fresh(vehicle: Vehicle, running: boolean): WorkShift {
     id: id(),
     vehicle,
     startAt: now,
+    ...(running ? { localHour: new Date(now).getHours() } : {}),
     endAt: running ? null : now,
     localDate: localDay(new Date(now)),
     distanceMeters: null,
@@ -363,6 +365,15 @@ function Summary({
             : decimal(shift.distanceMeters, 3) + " km"}
         </Text>
       )}
+      {shift.region && <Text style={s.body}>Região · {shift.region}</Text>}
+      {shift.distanceParts && (
+        <Text style={s.body}>
+          Ida e volta · {decimal(shift.distanceParts.commuteMeters, 3)} km{"\n"}
+          Retorno vazio · {decimal(shift.distanceParts.emptyMeters, 3)} km{"\n"}
+          Uso pessoal fora da conta ·{" "}
+          {decimal(shift.distanceParts.personalMeters, 3)} km
+        </Text>
+      )}
       {(
         [
           ["Ganho bruto", shift.grossCents],
@@ -428,6 +439,16 @@ export function Editor({
     [gross, setGross] = useState(decimal(shift.grossCents, 2)),
     [count, setCount] = useState(decimal(shift.deliveries, 0)),
     [editing, setEditing] = useState(false);
+  const [showContext, toggleContext] = useState(false);
+  const [commute, setCommute] = useState(
+    decimal(shift.distanceParts?.commuteMeters ?? null, 3),
+  );
+  const [empty, setEmpty] = useState(
+    decimal(shift.distanceParts?.emptyMeters ?? null, 3),
+  );
+  const [personal, setPersonal] = useState(
+    decimal(shift.distanceParts?.personalMeters ?? null, 3),
+  );
   const [detailed, detail] = useState(!!shift.grossBreakdown);
   const [base, setBase] = useState(
     decimal(shift.grossBreakdown?.baseCents ?? null, 2),
@@ -491,10 +512,35 @@ export function Editor({
           );
         setLink(n);
       }
+      const distanceMeters = units(entry?.km.trim() || km, 3, "Total de km");
+      const distanceParts = [commute, empty, personal].some((value) =>
+        value.trim(),
+      )
+        ? parseDistanceParts(
+            {
+              commuteMeters: units(commute, 3, "Ida e volta"),
+              emptyMeters: units(empty, 3, "Retorno vazio"),
+              personalMeters: units(personal, 3, "Uso pessoal"),
+            },
+            distanceMeters,
+          )
+        : undefined;
+      // O fechamento pelo lançamento também recebe existing=false.
+      const preserveStart =
+        v.startAt === shift.startAt &&
+        data.shifts.some((x) => x.id === shift.id);
       const next = {
         ...v,
+        localDate: preserveStart
+          ? shift.localDate
+          : localDay(new Date(v.startAt)),
+        localHour: preserveStart
+          ? shift.localHour
+          : new Date(v.startAt).getHours(),
+        region: v.region?.trim() || undefined,
+        distanceParts,
         vehicle: withRates(v.vehicle, r),
-        distanceMeters: units(entry?.km.trim() || km, 3, "Total de km"),
+        distanceMeters,
         grossCents,
         grossBreakdown,
         deliveries: units(count, 0, "Total de entregas", 1e6),
@@ -611,9 +657,7 @@ export function Editor({
         <Moment
           label="Início"
           value={v.startAt}
-          set={(startAt) =>
-            change({ ...v, startAt, localDate: localDay(new Date(startAt)) })
-          }
+          set={(startAt) => change({ ...v, startAt })}
         />
         {v.endAt === null ? (
           <Button
@@ -712,6 +756,47 @@ export function Editor({
           value={v.station}
           set={(station) => change({ ...v, station })}
         />
+        <Button
+          label={
+            showContext
+              ? "Ocultar região e trajetos"
+              : "Região e trajetos (opcional)"
+          }
+          press={() => toggleContext(!showContext)}
+        />
+        {showContext && (
+          <>
+            <Field
+              text
+              label="Região (opcional)"
+              value={v.region ?? ""}
+              set={(region) => change({ ...v, region })}
+            />
+            <Text style={s.body}>
+              Para detalhar os km, preencha os três campos. Use 0 se não houve o
+              trajeto ou deixe os três em branco se não souber.
+            </Text>
+            <Text style={s.body}>
+              Inclua ida, volta e retorno vazio no total de trabalho, sem
+              repetir trechos. Os km pessoais ficam fora do total e dos custos.
+            </Text>
+            <Field
+              label="Ida e volta ao trabalho (km)"
+              value={commute}
+              set={setCommute}
+            />
+            <Field
+              label="Retorno vazio durante o trabalho (km)"
+              value={empty}
+              set={setEmpty}
+            />
+            <Field
+              label="Uso pessoal à parte (km)"
+              value={personal}
+              set={setPersonal}
+            />
+          </>
+        )}
         <Field label="Entregas (opcional)" value={count} set={setCount} />
       </View>
       <View onLayout={jump("rates")} style={s.card}>
@@ -938,6 +1023,10 @@ function Home({
       </View>
       {!receipt && (
         <>
+          <Button
+            label="Analisar rentabilidade"
+            press={() => router.push("/profit")}
+          />
           <Text style={s.title}>Histórico</Text>
           {!data.shifts.some((x) => x.endAt !== null) && (
             <Text style={s.body}>Seus turnos encerrados aparecerão aqui.</Text>
@@ -1007,7 +1096,12 @@ function Home({
   );
 }
 export default function Shifts() {
-  const { transactionId } = useLocalSearchParams<{ transactionId?: string }>();
+  const { transactionId, editId } = useLocalSearchParams<{
+    transactionId?: string;
+    editId?: string;
+  }>();
+  const pendingEdit = useRef(transactionId === undefined ? editId : undefined);
+  const fromProfit = useRef(false);
   const scrollRef = useRef<KeyboardAwareScrollView>(null);
   const router = useRouter(),
     db = useSQLiteContext();
@@ -1022,6 +1116,14 @@ export default function Shifts() {
       const tx = transactionId
         ? await getTransactionById(db, Number(transactionId))
         : null;
+      if (pendingEdit.current) {
+        const shift = current.shifts.find((x) => x.id === pendingEdit.current);
+        pendingEdit.current = undefined;
+        if (shift) {
+          fromProfit.current = true;
+          open({ kind: "shift", existing: true, shift });
+        } else Alert.alert("Turno não encontrado.");
+      }
       setData({
         ...current,
         payments,
@@ -1042,15 +1144,28 @@ export default function Shifts() {
       void reload();
     }, [reload]),
   );
+  const leaveEditor = useCallback(() => {
+    open({ kind: "home" });
+    if (fromProfit.current) {
+      fromProfit.current = false;
+      if (router.canGoBack()) {
+        router.back();
+        return true;
+      }
+    }
+    return false;
+  }, [router]);
   async function write(action: () => Promise<void>, after?: () => void) {
     if (lock.current) return;
     lock.current = true;
     setBusy(true);
     try {
       await action();
-      open({ kind: "home" });
-      if (after) after();
-      else await reload();
+      if (after) {
+        fromProfit.current = false;
+        open({ kind: "home" });
+        after();
+      } else if (!leaveEditor()) await reload();
     } catch (e) {
       warn(e);
     } finally {
@@ -1069,12 +1184,12 @@ export default function Shifts() {
         {
           text: "Descartar",
           style: "destructive",
-          onPress: () => open({ kind: "home" }),
+          onPress: leaveEditor,
         },
       ],
     );
     return true;
-  }, [page.kind]);
+  }, [page.kind, leaveEditor]);
   useFocusEffect(
     useCallback(() => {
       const sub = BackHandler.addEventListener("hardwareBackPress", back);

@@ -1,5 +1,11 @@
 # Estado do Mototrack
 
+**[Fase 2 em validação](QA_RENTABILIDADE.md)** · A branch `feat/phase2-rentabilidade` parte do [PR #21](https://github.com/rafaaelalves/Mototrack/pull/21) em 8bdf602. Inclui relatório por mês, 90 dias ou histórico completo, filtro por veículo, correção de pendências e simulação de metas com conferência retrospectiva. Região, hora de início e trajetos são campos opcionais do turno. Banco e JSON continuam na v7. A simulação é temporária e o relatório só altera os dados ao confirmar uma edição.
+
+Validação local em checkout descartável com Node 22 e SDK 54. Instalação limpa, versões Expo, Doctor 18/18, rotas, tipos, 184 testes, bundle e prebuild passaram. Expo e Gradle confirmaram `com.rafah_as9.mototrack.test`. O exemplo do roteiro passou em UTC e America/Sao_Paulo. Lint com três avisos anteriores e zero erros. O teste em aparelho e o acompanhamento do erro com dados de trabalho seguem pendentes.
+
+A auditoria manteve os 38 alertas da fase anterior, 33 omitindo dev, sete altos e nenhum crítico em ambos os recortes. A conferência do mapa do bundle manteve a mesma divisão registrada em 1C. Não houve alteração de dependências.
+
 **[Fase 1C em validação](QA_VEICULO.md)** · A branch `feat/phase1-veiculo` parte do [PR #20](https://github.com/rafaaelalves/Mototrack/pull/20) em ad72b88. O proprietário relatou resultado positivo no uso inicial da fase anterior. O diário separa medições da moto e lançamentos de caixa. A sugestão de consumo cobre os ciclos completos desde o último reinício. O preço vem do abastecimento mais recente. A reserva usa o último serviço de cada nome com intervalo em km. A confirmação atualiza só o parâmetro escolhido. SQLite e JSON v7 leem os formatos anteriores.
 
 Verificação local da Fase 1C com Node 22 e Expo SDK 54 em instalação limpa. Doctor 18/18, versões, tipos, 166 testes, bundle e prebuild Android passaram. Lint com três avisos preexistentes e zero erros. Expo e Gradle confirmaram `com.rafah_as9.mototrack.test`. O teste no aparelho continua pendente.
