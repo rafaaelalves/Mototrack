@@ -20,6 +20,13 @@ export type WorkShift = {
   startAt: number;
   endAt: number | null;
   localDate: string;
+  localHour?: number;
+  region?: string;
+  distanceParts?: {
+    commuteMeters: number;
+    emptyMeters: number;
+    personalMeters: number;
+  };
   distanceMeters: number | null;
   grossCents: number | null;
   grossBreakdown?: {
@@ -199,6 +206,34 @@ function parseCost(input: unknown): DirectCost {
     updatedAt: optional(c.updatedAt, "a atualização do gasto"),
   };
 }
+export function parseDistanceParts(
+  input: unknown,
+  distanceMeters: number | null,
+) {
+  const parts = record(input);
+  const commuteMeters = integer(
+    parts.commuteMeters,
+    "a ida e volta ao trabalho",
+    0,
+    1e9,
+  );
+  const emptyMeters = integer(parts.emptyMeters, "o retorno vazio", 0, 1e9);
+  const personalMeters = integer(
+    parts.personalMeters,
+    "os km pessoais",
+    0,
+    1e9,
+  );
+  check(
+    distanceMeters !== null,
+    "a distância total de trabalho antes de detalhar",
+  );
+  check(
+    commuteMeters + emptyMeters <= distanceMeters,
+    "a soma de ida, volta e retorno vazio. Ela excede a distância de trabalho",
+  );
+  return { commuteMeters, emptyMeters, personalMeters };
+}
 function parseShift(input: unknown): WorkShift {
   const s = record(input);
   const startAt = integer(s.startAt, "o início", 1, 8640000000000000);
@@ -232,6 +267,7 @@ function parseShift(input: unknown): WorkShift {
       "a composição do ganho bruto",
     );
   }
+  const distanceMeters = optional(s.distanceMeters, "a distância", 0, 1e9);
   const costs = list(s.costs).map(parseCost);
   check(
     Number.isSafeInteger(costs.reduce((sum, c) => sum + c.amountCents, 0)),
@@ -244,7 +280,14 @@ function parseShift(input: unknown): WorkShift {
     startAt,
     endAt,
     localDate,
-    distanceMeters: optional(s.distanceMeters, "a distância", 0, 1e9),
+    distanceMeters,
+    ...(s.distanceParts === undefined
+      ? {}
+      : { distanceParts: parseDistanceParts(s.distanceParts, distanceMeters) }),
+    ...(s.localHour === undefined
+      ? {}
+      : { localHour: integer(s.localHour, "a hora de início", 0, 23) }),
+    ...(s.region === undefined ? {} : { region: text(s.region, "a região") }),
     ...(grossBreakdown ? { grossBreakdown } : {}),
     grossCents: optional(s.grossCents, "o ganho", 0, 1e12),
     platform: text(s.platform, "a plataforma"),

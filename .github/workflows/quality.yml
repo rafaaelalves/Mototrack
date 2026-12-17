@@ -11,8 +11,10 @@ on:
       - feat/phase1-turnos-custos
       - feat/phase1-repasses
       - feat/phase1-veiculo
+      - feat/phase2-rentabilidade
   pull_request:
     branches:
+      - feat/phase1-veiculo
       - feat/phase1-repasses
       - docs/planejamento-margem-turno
       - feat/phase1-turnos-custos

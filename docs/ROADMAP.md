@@ -1,10 +1,10 @@
 # Roadmap do Mototrack
 
-**[Diário da moto](QA_VEICULO.md)** · A candidata de 1C reúne importação, turnos e repasses. A integração continua condicionada ao aceite em aparelho.
+**[Fase 2 em validação](QA_RENTABILIDADE.md)** · A candidata reúne as entregas anteriores e acrescenta comparações, conferência de custos pendentes e simulação de metas. A integração depende do aceite no aparelho.
 
 [Estado verificado](CURRENT_STATE.md) · [Visão de produto](PRODUCT_VISION.md) · [Critérios de entrega](RELEASE_CRITERIA.md)
 
-**Agora** queremos conferir se o histórico da moto ajuda a estimar a margem sem exigir que o entregador conheça o custo por km de antemão. Depois, comparar turnos com dados suficientes e explicitar o que ainda falta preencher.
+**Agora** queremos confirmar se a comparação ajuda a escolher turnos e se a margem estimada explica os resultados dos meses encerrados.
 
 ## Ordem das entregas
 
@@ -14,7 +14,7 @@
 | **1A · Em teste** | Fechar o turno com custos da moto, gastos específicos e margem estimada em R$, R$/h e R$/km | Explicar cada parcela, preservar o histórico, funcionar offline e evitar dupla contagem |
 | **1B · Retorno inicial positivo** | Conferir o que foi ganho, recebido e continua pendente | Conciliar repasses parciais ou agrupados sem duplicar entradas, inclusive entre meses |
 | **1C · Em validação** | Ajustar estimativas com consumo e manutenção reais do veículo | Medições confiáveis por veículo, período e amostra visíveis, atualização consentida e sem reescrever turnos fechados |
-| **2 · Decisões** | Comparar turnos semelhantes e planejar a renda | Mostrar cobertura, amostra e incerteza. Validar as projeções em períodos já encerrados |
+| **2 · Em validação** | Comparar turnos semelhantes e planejar a renda | Mostrar cobertura, amostra e incerteza. Validar as projeções em períodos já encerrados |
 | **3–4 · Exploração** | Facilitar acesso aos dados e reduzir digitação | Demonstrar demanda, viabilidade técnica, permissões e benefício antes de assumir cada integração |
 
 O primeiro uso de 1A indicou preferência por partir do lançamento. Priorizamos o vínculo em 1B e incluímos exemplos para os custos. A medição com abastecimentos fica em 1C. Datas de lançamento dependem das evidências de cada etapa.
@@ -53,9 +53,14 @@ O proprietário escolheu receber uma **primeira estimativa de margem** já no re
 
 Validar o [diário da moto](QA_VEICULO.md) no uso real. Conferir consumo ponderado, abastecimentos parciais, reinício após lacunas, custo por km e revisões por km ou data. Medir se a sugestão reduz o esforço de preencher o perfil. Manter aplicação individual e consentida das taxas. Antes de avançar para comparações, observar se vale reaproveitar os dados das despesas de combustível e manutenção já lançadas. Avaliar aluguel e custos fixos separadamente.
 
-## Depois da Fase 1
+## Fase 2 · Comparar e planejar
 
-- **Fase 2.** Comparar margem por hora e km por plataforma, região, estação e faixa horária. Distinguir retorno vazio, ida e volta ao trabalho e uso pessoal. Começar com o resumo do próprio entregador. Comparações precisam de amostra e cobertura de custos suficientes. Propor metas com cenários conservador, base e favorável a partir da disponibilidade e dos turnos realizados.
+- Conferir a margem por hora e km por plataforma, região, estação, horário, dia da semana, moto e distância. Validar os limites iniciais de três turnos e 80% de cobertura por grupo. Observar se os campos opcionais de região e trajetos ajudam sem criar atrito no lançamento.
+- Conferir os cenários de margem com disponibilidade e meta. Registrar a diferença entre a estimativa e a margem dos meses encerrados. Antes de recomendar horários, investigar diferenças de amostra, custos faltantes e variação entre dias.
+- [Roteiro de aceite e contas de referência](QA_RENTABILIDADE.md). Registrar quais filtros o entregador usa mais e quantos turnos precisam de correção. Usar esse retorno para priorizar atalhos.
+
+## Depois da Fase 2
+
 - **Fase 3.** Aprimorar atalhos a partir do tempo de registro observado. Explorar exportação CSV e acesso pelo computador com domínio compartilhado. Validar restauração e persistência em cada plataforma antes de anunciar suporte.
 - **Fase 4.** Investigar FZ Companion, telemetria e plataformas de entregas somente com interfaces permitidas, benefício demonstrável e adesão voluntária.
 
