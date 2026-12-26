@@ -1,3 +1,4 @@
+import {DashboardProvider} from "@/src/ui/dashboard/Preferences";
 import { AppBackground } from "@/src/ui/AppBackground";
 import { migrateDatabase } from "@/src/db/migrations";
 import {
@@ -55,6 +56,7 @@ export default function RootLayout() {
       <AppBackground />
       <SafeAreaProvider>
         <SQLiteProvider databaseName="painel_v2.db" onInit={migrateDatabase}>
+          <DashboardProvider>
           <Stack
             screenOptions={{
               headerShown: false,
@@ -132,6 +134,7 @@ export default function RootLayout() {
               }}
             />
           </Stack>
+          </DashboardProvider>
         </SQLiteProvider>
       </SafeAreaProvider>
     </>

@@ -2,6 +2,8 @@
 
 Controle offline de ganhos, despesas e quilometragem para entregadores. O objetivo é responder duas perguntas do dia a dia. **Quanto entrou e saiu no mês? Quanto sobrou pelo trabalho em cada turno?** A primeira já orienta o painel. A segunda aparece em Turnos, com a estimativa detalhada de custos da moto.
 
+> **Fase 3 em teste** · Em `feat/phase3-painel`, escolha **Entregas** ou **Pessoal** na tela inicial. As duas visões usam os mesmos lançamentos. Em **Personalizar**, escolha quais blocos mostrar. Veja [como testar o painel e o diário](docs/QA_PAINEL.md). Faça um backup externo antes de atualizar.
+
 > **Fase 2** · Na branch `feat/phase2-rentabilidade`, abra **Rentabilidade dos turnos** no painel para comparar o mês ou simular metas. [Roteiro Android e exemplos de cálculo](docs/QA_RENTABILIDADE.md). Guarde um backup externo antes de atualizar.
 
 | Quero entender… | Onde começar |
@@ -28,7 +30,7 @@ Controle offline de ganhos, despesas e quilometragem para entregadores. O objeti
 O projeto usa React Native, Expo SDK 54, Expo Router, TypeScript e `expo-sqlite`. Para testar a candidata combinada, use Git, Node 22.24.0 (arquivo `.nvmrc`) e npm com o lockfile do projeto.
 
 ```sh
-git clone --branch feat/phase2-rentabilidade https://github.com/rafaaelalves/Mototrack.git
+git clone --branch feat/phase3-painel https://github.com/rafaaelalves/Mototrack.git
 cd Mototrack
 git rev-parse HEAD
 npm ci

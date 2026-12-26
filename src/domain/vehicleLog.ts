@@ -7,7 +7,15 @@ export type VehicleLog = {
   odometerKm: number;
   amountCents: number;
 } & (
-  | { kind: "fuel"; litersMilli: number; full: boolean; restart: boolean }
+  | {
+      kind: "fuel";
+      litersMilli: number;
+      full: boolean;
+      restart: boolean;
+      fuelType?: string;
+      barsBefore?: number;
+      fullUnknown?: true;
+    }
   | {
       kind: "service";
       name: string;
@@ -74,7 +82,30 @@ function parseEntry(input: unknown, vehicles: Set<string>): VehicleLog {
       "os dados do abastecimento",
     );
     const litersMilli = integer(row.litersMilli, "os litros", 1);
-    return { ...base, kind: "fuel", full, restart, litersMilli };
+    const { fuelType, barsBefore, fullUnknown } = row;
+    const fuel: VehicleLog = {
+      ...base,
+      kind: "fuel",
+      full,
+      restart,
+      litersMilli,
+    };
+    if (fuelType !== undefined) {
+      check(
+        typeof fuelType === "string" &&
+          fuelType.trim() &&
+          fuelType.length <= 120,
+        "o tipo de combustível",
+      );
+      fuel.fuelType = fuelType.trim();
+    }
+    if (barsBefore !== undefined)
+      fuel.barsBefore = integer(barsBefore, "as barras antes de abastecer");
+    if (fullUnknown !== undefined) {
+      check(fullUnknown === true && !full, "a confirmação de tanque cheio");
+      fuel.fullUnknown = true;
+    }
+    return fuel;
   }
   check(row.kind === "service", "o tipo de registro");
   const { name } = row;
@@ -159,6 +190,22 @@ function rate(value: number, min = 1) {
 }
 
 export function analyzeVehicle(logs: VehicleLog[], vehicleId: string) {
+  return analyzeDiary(logs, vehicleId).summary;
+}
+
+type FillMeasurement = {
+  priceMilli: number | null;
+  distanceKm: number | null;
+  interval: {
+    km: number;
+    litersMilli: number;
+    consumptionMilli: number | null;
+  } | null;
+};
+
+export function analyzeDiary(logs: VehicleLog[], vehicleId: string) {
+  const fills = new Map<string, FillMeasurement>();
+  let previousKm: number | null = null;
   const history = logs
     .filter((log) => log.vehicleId === vehicleId)
     .sort(chronological);
@@ -179,10 +226,18 @@ export function analyzeVehicle(logs: VehicleLog[], vehicleId: string) {
     }
     priceMilli = rate((log.amountCents * 10000) / log.litersMilli);
     if (log.restart) {
+      previousKm = null;
       start = end = null;
       pendingCents = fuelCents = 0;
       pending = litersMilli = cycles = 0;
     }
+    const measurement: FillMeasurement = {
+      priceMilli,
+      distanceKm: previousKm === null ? null : log.odometerKm - previousKm,
+      interval: null,
+    };
+    fills.set(log.id, measurement);
+    previousKm = log.odometerKm;
     // O primeiro tanque cheio estabelece a referência. Só o próximo fecha o ciclo.
     if (!start) {
       if (log.full) start = log;
@@ -191,6 +246,12 @@ export function analyzeVehicle(logs: VehicleLog[], vehicleId: string) {
     pending += log.litersMilli;
     pendingCents += log.amountCents;
     if (log.full) {
+      const km = log.odometerKm - (end ?? start).odometerKm;
+      measurement.interval = {
+        km,
+        litersMilli: pending,
+        consumptionMilli: rate((km * 1e6) / pending),
+      };
       end = log;
       cycles++;
       litersMilli += pending;
@@ -220,7 +281,7 @@ export function analyzeVehicle(logs: VehicleLog[], vehicleId: string) {
     reserve = next;
   }
   const km = start && end ? end.odometerKm - start.odometerKm : 0;
-  return {
+  const summary = {
     fuelCents,
     observedMilli: km ? Math.round((fuelCents * 10) / km) : null,
     consumptionMilli: litersMilli ? rate((km * 1e6) / litersMilli) : null,
@@ -236,4 +297,38 @@ export function analyzeVehicle(logs: VehicleLog[], vehicleId: string) {
     latestKm: history[history.length - 1]?.odometerKm ?? null,
     services,
   };
+  return { summary, fills, referenceKm: (end ?? start)?.odometerKm ?? null };
+}
+
+// Texto local para seleção manual. Não inclui IDs, perfil, caixa ou serviços.
+export function fuelText(logs: VehicleLog[], vehicleId: string, limit = 12) {
+  const fills = logs
+    .filter(
+      (x): x is VehicleLog & { kind: "fuel" } =>
+        x.vehicleId === vehicleId && x.kind === "fuel",
+    )
+    .sort(chronological)
+    .slice(-limit);
+  const rows = fills.map((x) =>
+    [
+      x.dateISO.split("-").reverse().join("/"),
+      x.odometerKm + " km",
+      x.fuelType?.replace(/\s+/g, " "),
+      (x.litersMilli / 1000).toFixed(3).replace(".", ",") + " L",
+      "R$ " + (x.amountCents / 100).toFixed(2).replace(".", ","),
+      x.barsBefore === undefined
+        ? null
+        : x.barsBefore +
+          (x.barsBefore === 1 ? " barra antes" : " barras antes"),
+      x.full
+        ? "cheio após abastecer"
+        : x.fullUnknown
+          ? "tanque sem confirmação"
+          : "parcial",
+      x.restart ? "reinício da medição" : null,
+    ]
+      .filter(Boolean)
+      .join(" · "),
+  );
+  return rows.join("\n");
 }

@@ -1,15 +1,11 @@
 import { listTransactionsByDateRange } from "@/src/db/transactions";
-import {
-  ExpenseCategoryOptions,
-  isRunRateIncomeCategory,
-} from "@/src/domain/categories";
-import { buildExpenseBreakdown } from "@/src/domain/expenseBreakdown";
+import { isRunRateIncomeCategory } from "@/src/domain/categories";
+import { canProject, comparison } from "@/src/domain/dashboard";
+import { MoneyCard, CategoryCard } from "@/src/ui/dashboard/MoneyCard";
+import { WorkCard } from "@/src/ui/dashboard/WorkCard";
+import { useDashboard } from "@/src/ui/dashboard/Preferences";
 import { calculateMonthlyProjection } from "@/src/domain/monthlyProjection";
 import { Transaction, computePeriodStats } from "@/src/domain/transaction";
-import {
-  CategoryDonutChart,
-  getCategoryDonutColor,
-} from "@/src/ui/charts/CategoryDonutChart";
 import { MonthlyIncomeExpenseChart } from "@/src/ui/charts/MonthlyIncomeExpenseChart";
 import { WeeklyIncomeBarChart } from "@/src/ui/charts/WeeklyIncomeBarChart";
 import { getMonthRange, getWeekRangeMonday } from "@/src/utils/date";
@@ -31,7 +27,7 @@ import {
   MotorcycleIcon,
   PlusCircleIcon,
 } from "phosphor-react-native";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState, useRef } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import {
   SafeAreaView,
@@ -99,6 +95,10 @@ function normalizeStoreName(title: string) {
 export default function Index() {
   const router = useRouter();
   const db = useSQLiteContext();
+  const { prefs, save } = useDashboard();
+  const delivery = prefs.mode === "delivery";
+  const request = useRef(0);
+  const [status, setStatus] = useState("loading");
   const insets = useSafeAreaInsets();
 
   const now = new Date();
@@ -150,16 +150,8 @@ export default function Index() {
     [monthTransactions],
   );
 
-  const previousMonthStats = useMemo(
-    () => computePeriodStats(monthPreviousTransactions),
-    [monthPreviousTransactions],
-  );
-
   const weekIncomeDiffCents =
     weekStats.incomeCents - previousWeekStats.incomeCents;
-  const monthNetDiffCents = monthStats.netCents - previousMonthStats.netCents;
-
-
   const monthLabel = monthLabelPT({
     year: selectedYear,
     month: selectedMonth,
@@ -179,46 +171,66 @@ export default function Index() {
   const isCurrentMonth =
     selectedYear === now.getFullYear() && selectedMonth === now.getMonth() + 1;
 
+  const monthKey = selectedYear + "-" + String(selectedMonth).padStart(2, "0");
   const load = useCallback(async () => {
-    const monthRange = getMonthRange(selectedYear, selectedMonth);
-    const monthPreviousRange = previousRangeForMode(
-      "month",
-      selectedYear,
-      selectedMonth,
-      currentWeekRange,
-    );
+    const token = ++request.current;
+    setStatus("loading");
+    try {
+      const monthRange = getMonthRange(selectedYear, selectedMonth);
+      const monthPreviousRange = previousRangeForMode(
+        "month",
+        selectedYear,
+        selectedMonth,
+        currentWeekRange,
+      );
 
-    const weekRange = currentWeekRange;
-    const weekPreviousRange = previousRangeForMode(
-      "week",
-      selectedYear,
-      selectedMonth,
-      currentWeekRange,
-    );
+      const weekRange = currentWeekRange;
+      const weekPreviousRange = previousRangeForMode(
+        "week",
+        selectedYear,
+        selectedMonth,
+        currentWeekRange,
+      );
 
-    const [monthItems, monthPreviousItems, weekItems, weekPreviousItems] =
-      await Promise.all([
-        listTransactionsByDateRange(db, monthRange.startISO,
-          isCurrentMonth ? todayKey : monthRange.endISO),
-        listTransactionsByDateRange(
-          db,
-          monthPreviousRange.startISO,
-          monthPreviousRange.endISO,
-        ),
-        listTransactionsByDateRange(db, weekRange.startISO, weekRange.endISO),
-        listTransactionsByDateRange(
-          db,
-          weekPreviousRange.startISO,
-          weekPreviousRange.endISO,
-        ),
-      ]);
+      const [monthItems, monthPreviousItems, weekItems, weekPreviousItems] =
+        await Promise.all([
+          listTransactionsByDateRange(
+            db,
+            monthRange.startISO,
+            isCurrentMonth ? todayKey : monthRange.endISO,
+          ),
+          listTransactionsByDateRange(
+            db,
+            monthPreviousRange.startISO,
+            monthPreviousRange.endISO,
+          ),
+          listTransactionsByDateRange(db, weekRange.startISO, weekRange.endISO),
+          listTransactionsByDateRange(
+            db,
+            weekPreviousRange.startISO,
+            weekPreviousRange.endISO,
+          ),
+        ]);
 
-    setMonthTransactions(monthItems);
-    setMonthPreviousTransactions(monthPreviousItems);
+      if (token !== request.current) return;
+      setMonthTransactions(monthItems);
+      setMonthPreviousTransactions(monthPreviousItems);
 
-    setWeekTransactions(weekItems);
-    setWeekPreviousTransactions(weekPreviousItems);
-  }, [db, selectedYear, selectedMonth, currentWeekRange, isCurrentMonth, todayKey]);
+      setWeekTransactions(weekItems);
+      setWeekPreviousTransactions(weekPreviousItems);
+      setStatus(monthKey);
+    } catch {
+      if (request.current === token) setStatus("error");
+    }
+  }, [
+    db,
+    selectedYear,
+    selectedMonth,
+    currentWeekRange,
+    isCurrentMonth,
+    todayKey,
+    monthKey,
+  ]);
 
   const previewTransactions = useMemo(
     () => monthTransactions.slice(0, 5),
@@ -227,13 +239,35 @@ export default function Index() {
 
   useFocusEffect(
     useCallback(() => {
-      load();
+      void load();
+      return () => {
+        request.current++;
+      };
     }, [load]),
   );
 
   const incomeCents = monthStats.incomeCents;
   const expenseCents = monthStats.expenseCents;
-  const totalCents = monthStats.netCents;
+  const delta = comparison(
+    monthTransactions,
+    monthPreviousTransactions,
+    isCurrentMonth ? now.getDate() : null,
+    new Date(selectedYear, selectedMonth - 1, 0).getDate(),
+  );
+  const project =
+    delivery && prefs.weekly && isCurrentMonth && canProject(monthTransactions);
+  function open(kind: "expense" | "income", category?: string) {
+    router.push({
+      pathname: "/transactions",
+      params: {
+        year: String(selectedYear),
+        month: String(selectedMonth),
+        kind,
+        category,
+        through: isCurrentMonth ? todayKey : undefined,
+      },
+    });
+  }
 
   const incomeTransactions = useMemo(
     () => monthTransactions.filter((item) => item.type === "income"),
@@ -266,23 +300,6 @@ export default function Index() {
       daysInMonth,
     });
   }, [monthTransactions, selectedYear, selectedMonth]);
-
-  const topExpenseCategories = useMemo(() => {
-    const rows = [
-      ...ExpenseCategoryOptions.map((c) => ({
-        key: c.key,
-        label: c.label,
-        value: monthStats.expenseByCategoryCents[c.key],
-      })),
-      {
-        key: "uncategorized",
-        label: "Sem categoria",
-        value: monthStats.uncategorizedCents,
-      },
-    ];
-
-    return buildExpenseBreakdown(rows, 4);
-  }, [monthStats]);
 
   const bestWeekdayInsight = useMemo(() => {
     const totalsByWeekday = new Map<string, number>();
@@ -359,18 +376,23 @@ export default function Index() {
         <View style={styles.brandRow}>
           <View style={{ flex: 1 }}>
             <Text style={styles.brandText}>Mototrack</Text>
-            <Text style={styles.brandSubtitle}>Seu resumo financeiro</Text>
+            <Text style={styles.brandSubtitle}>Resumo mensal</Text>
           </View>
 
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Turnos e custos da moto"
-            onPress={() => router.push("/shifts")}
-            style={({ pressed }) => [styles.shiftsButton, pressed && { opacity: 0.7 }]}
-          >
-            <MotorcycleIcon size={21} weight="duotone" color="#FFB35A" />
-            <Text style={styles.shiftsLabel}>Turnos</Text>
-          </Pressable>
+          {delivery && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Turnos e custos da moto"
+              onPress={() => router.push("/shifts")}
+              style={({ pressed }) => [
+                styles.shiftsButton,
+                pressed && { opacity: 0.7 },
+              ]}
+            >
+              <MotorcycleIcon size={21} weight="duotone" color="#FFB35A" />
+              <Text style={styles.shiftsLabel}>Turnos</Text>
+            </Pressable>
+          )}
           <Pressable
             accessibilityLabel="Configurações"
             style={({ pressed }) => [
@@ -387,11 +409,31 @@ export default function Index() {
           </Pressable>
         </View>
 
-        <View style={styles.heroTextBlock}>
-          <Text style={styles.heroTitle}>Dashboard</Text>
-          <Text style={styles.heroSubtitle}>
-            Acompanhe seus ganhos, gastos e evolução.
-          </Text>
+        <View style={styles.modeRow}>
+          {(["delivery", "personal"] as const).map((mode) => (
+            <Pressable
+              key={mode}
+              accessibilityRole="button"
+              accessibilityState={{ selected: prefs.mode === mode }}
+              style={[styles.mode, prefs.mode === mode && styles.active]}
+              onPress={() => save({ ...prefs, mode })}
+            >
+              <Text
+                style={
+                  prefs.mode === mode ? styles.shiftsLabel : styles.periodLabel
+                }
+              >
+                {mode === "delivery" ? "Entregas" : "Pessoal"}
+              </Text>
+            </Pressable>
+          ))}
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push("/settings")}
+            style={{ paddingVertical: 12 }}
+          >
+            <Text style={styles.periodLabel}>Personalizar ›</Text>
+          </Pressable>
         </View>
       </View>
       <ScrollView
@@ -401,358 +443,248 @@ export default function Index() {
         ]}
       >
         <View style={{ paddingHorizontal: 20 }}>
-          <View style={styles.periodCard}>
-            <View style={styles.periodHeader}>
-              <Text style={styles.periodLabel}>Resumo mensal</Text>
-
-              <View style={styles.periodSelector}>
-                <Pressable
-                  onPress={() => handleMonthChange(-1)}
-                  style={styles.periodArrowButton}
-                >
-                  <CaretLeftIcon
-                    weight="duotone"
-                    color="rgba(255,255,255,0.70)"
-                  />
-                </Pressable>
-
-                <Text style={styles.periodTitle}>{headerTitle}</Text>
-
-                <Pressable
-                  onPress={() => handleMonthChange(1)}
-                  style={styles.periodArrowButton}
-                  disabled={isCurrentMonth}
-                >
-                  <CaretRightIcon
-                    weight="duotone"
-                    color="rgba(255,255,255,0.70)"
-                    style={isCurrentMonth ? { opacity: 0.3 } : undefined}
-                  />
-                </Pressable>
-              </View>
-            </View>
-
-            <View style={styles.summaryRow}>
-              <View style={styles.summaryCard}>
-                <Text style={styles.summaryLabel}>Entradas</Text>
-                <Text style={styles.summaryNumber} numberOfLines={1}>
-                  R$ {formatBRL(incomeCents)}
-                </Text>
-              </View>
-
-              <View style={styles.summaryCard}>
-                <Text style={styles.summaryLabel}>Saídas</Text>
-                <Text style={styles.summaryNumber} numberOfLines={1}>
-                  R$ {formatBRL(expenseCents)}
-                </Text>
-              </View>
-
-              <View style={styles.summaryCard}>
-                <Text style={styles.summaryLabel}>Resultado</Text>
-                <Text style={styles.summaryNumber} numberOfLines={1}>
-                  R$ {formatSignedBRL(totalCents)}
-                </Text>
-              </View>
-            </View>
-            <Pressable accessibilityRole="button"
-              onPress={() => router.push({pathname:"/profit",params:{month:selectedYear+"-"+String(selectedMonth).padStart(2,"0")}})}
-              style={({pressed})=>[styles.shiftsButton,{justifyContent:"space-between",opacity:pressed?0.7:1}]}>
-              <Text style={styles.shiftsLabel}>Rentabilidade dos turnos</Text>
-              <CaretRightIcon size={18} color="#FFCA8B" />
+          <View style={styles.periodHeader}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Mês anterior"
+              onPress={() => handleMonthChange(-1)}
+              style={styles.periodArrowButton}
+            >
+              <CaretLeftIcon color="#FFCA8B" />
+            </Pressable>
+            <Text style={styles.periodTitle}>{headerTitle}</Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Próximo mês"
+              disabled={isCurrentMonth}
+              onPress={() => handleMonthChange(1)}
+              style={[
+                styles.periodArrowButton,
+                isCurrentMonth && { opacity: 0.25 },
+              ]}
+            >
+              <CaretRightIcon color="#FFCA8B" />
             </Pressable>
           </View>
-
-          <View style={styles.mainChartCard}>
-            <View style={styles.chartCardHeader}>
-              <View>
-                <Text style={styles.chartCardTitle}>Ganhos da semana</Text>
-
-                <View style={styles.chartMetricRow}>
-                  <Text style={styles.chartMetricValue}>
-                    R$ {formatBRL(weekStats.incomeCents)}
-                  </Text>
-                  <Text style={styles.chartMetricSuffix}>total</Text>
-                </View>
-              </View>
-
-              <View style={styles.compareBadge}>
-                <Text
-                  style={[
-                    styles.compareBadgeValue,
-                    weekIncomeDiffCents > 0
-                      ? styles.positive
-                      : weekIncomeDiffCents < 0
-                        ? styles.negative
-                        : null,
-                  ]}
-                >
-                  {weekIncomeDiffCents === 0
-                    ? "R$ 0,00"
-                    : `R$ ${formatSignedBRL(weekIncomeDiffCents)}`}
-                </Text>
-                <Text style={styles.compareBadgeLabel}>vs semana anterior</Text>
-              </View>
-            </View>
-
-            <View style={styles.weeklyChartViewport}>
-              <WeeklyIncomeBarChart
-                transactions={weekRunRateIncomeTransactions}
+          {status === "error" ? (
+            <Pressable style={styles.mainChartCard} onPress={load}>
+              <Text style={styles.shiftsLabel}>
+                Falha ao carregar. Tentar novamente
+              </Text>
+            </Pressable>
+          ) : status !== monthKey ? (
+            <Text style={styles.brandSubtitle}>Carregando resumo…</Text>
+          ) : (
+            <>
+              <MoneyCard
+                income={incomeCents}
+                expense={expenseCents}
+                count={monthTransactions.length}
+                open={open}
+                {...delta}
+                current={isCurrentMonth}
               />
-            </View>
-          </View>
-
-          <View style={styles.monthlyChartCard}>
-            <View style={styles.chartCardHeader}>
-              <View>
-                <Text style={styles.chartCardTitle}>Evolução do mês</Text>
-                <View style={styles.chartMetricRow}>
-                  <Text style={styles.chartMetricValue}>
-                    R$ {formatSignedBRL(monthStats.netCents)}
-                  </Text>
-                  <Text style={styles.chartMetricSuffix}>resultado</Text>
-                </View>
-              </View>
-
-              <View style={styles.compareBadge}>
-                <Text
-                  style={[
-                    styles.compareBadgeValue,
-                    monthNetDiffCents > 0
-                      ? styles.positive
-                      : monthNetDiffCents < 0
-                        ? styles.negative
-                        : null,
-                  ]}
-                >
-                  {monthNetDiffCents === 0
-                    ? "R$ 0,00"
-                    : `R$ ${formatSignedBRL(monthNetDiffCents)}`}
-                </Text>
-                <Text style={styles.compareBadgeLabel}>vs mês anterior</Text>
-              </View>
-            </View>
-            <View style={styles.monthlyChartViewport}>
-              <MonthlyIncomeExpenseChart
-                year={selectedYear}
-                month={selectedMonth}
-                currentTransactions={monthTransactions}
-                previousTransactions={monthPreviousTransactions}
-              />
-            </View>
-          </View>
-
-          <View style={styles.insightsSection}>
-            <Text style={styles.sectionTitle}>Insights</Text>
-
-            <View style={styles.expenseOverviewCard}>
-              <View style={styles.expenseOverviewHeader}>
-                <View>
-                  <Text style={styles.expenseOverviewTitle}>
-                    Gastos por categoria
-                  </Text>
-
-                  <Text style={styles.expenseOverviewSubtitle}>
-                    Maiores despesas do mês
-                  </Text>
-                </View>
-
-                <Text style={styles.expenseOverviewTotal}>
-                  R$ {formatBRL(monthStats.expenseCents)}
-                </Text>
-              </View>
-
-              <View style={styles.expenseOverviewContent}>
-                <CategoryDonutChart
-                  data={topExpenseCategories}
-                  size={92}
-                  strokeWidth={15}
+              {delivery && prefs.work && <WorkCard month={monthKey} />}
+              {prefs.categories && monthTransactions.length > 0 && (
+                <CategoryCard
+                  key={monthKey}
+                  items={monthTransactions}
+                  open={open}
                 />
-
-                <View style={styles.expenseOverviewLegend}>
-                  {topExpenseCategories.length > 0 ? (
-                    topExpenseCategories.map((item, index) => (
-                      <View key={item.key} style={styles.expenseLegendItem}>
-                        <View
-                          style={[
-                            styles.categoryLegendDot,
-                            {
-                              backgroundColor: getCategoryDonutColor(index),
-                            },
-                          ]}
-                        />
-
-                        <View style={styles.expenseLegendText}>
-                          <Text
-                            style={styles.expenseLegendLabel}
-                            numberOfLines={1}
-                          >
-                            {item.label}
-                          </Text>
-
-                          <Text style={styles.expenseLegendValue}>
-                            R$ {formatBRL(item.value)}
-                          </Text>
-                        </View>
-                      </View>
-                    ))
-                  ) : (
-                    <Text style={styles.emptyInsightText}>
-                      Sem gastos neste período
+              )}
+              {prefs.chart && monthTransactions.length > 0 && (
+                <View style={styles.monthlyChartCard}>
+                  <Text style={styles.chartCardTitle}>Evolução do mês</Text>
+                  {!!monthPreviousTransactions.length && (
+                    <Text style={styles.brandSubtitle}>
+                      As linhas mais claras mostram o mês anterior.
                     </Text>
                   )}
+                  <MonthlyIncomeExpenseChart
+                    year={selectedYear}
+                    month={selectedMonth}
+                    showProjection={project}
+                    currentTransactions={monthTransactions}
+                    previousTransactions={monthPreviousTransactions}
+                  />
                 </View>
-              </View>
-            </View>
-
-            <View style={styles.insightsGrid}>
-              <View style={styles.smallInsightCard}>
-                <Text style={styles.smallInsightLabel}>
-                  {isCurrentMonth ? "Entregas (estim.)" : "Entregas realizadas"}
-                </Text>
-
-                <Text style={styles.smallInsightValue} numberOfLines={1} adjustsFontSizeToFit>
-                  R$ {formatBRL(projection.projectedRunRateIncomeCents)}
-                </Text>
-
-                <Text style={styles.smallInsightHint} numberOfLines={1}>
-                  {isCurrentMonth ? "média por dia do mês" : "receita registrada"}
-                </Text>
-              </View>
-
-              <View style={styles.smallInsightCard}>
-                <Text style={styles.smallInsightLabel}>Dia da semana (receita)</Text>
-
-                {bestWeekdayInsight ? (
-                  <>
-                    <Text style={styles.smallInsightValue} numberOfLines={1}>
-                      {bestWeekdayInsight.label}
-                    </Text>
-
-                    <Text style={styles.smallInsightHint} numberOfLines={1}>
-                      R$ {formatBRL(bestWeekdayInsight.valueCents)}
-                    </Text>
-                  </>
-                ) : (
-                  <>
-                    <Text style={styles.smallInsightValue}>--</Text>
-                    <Text style={styles.smallInsightHint}>sem dados</Text>
-                  </>
-                )}
-              </View>
-
-              <View style={styles.smallInsightCard}>
-                <Text style={styles.smallInsightLabel}>Maior receita por título</Text>
-
-                {bestStoreInsight ? (
-                  <>
-                    <Text style={styles.smallInsightValue} numberOfLines={1}>
-                      {bestStoreInsight.label}
-                    </Text>
-
-                    <Text style={styles.smallInsightHint} numberOfLines={1}>
-                      R$ {formatBRL(bestStoreInsight.valueCents)}
-                    </Text>
-                  </>
-                ) : (
-                  <>
-                    <Text style={styles.smallInsightValue}>--</Text>
-                    <Text style={styles.smallInsightHint}>sem dados</Text>
-                  </>
-                )}
-              </View>
-            </View>
-          </View>
-
-          <View style={styles.previewHeader}>
-            <Text style={styles.previewTitle}>Últimos lançamentos</Text>
-            <Pressable
-              style={({ pressed }) => [
-                styles.allButton,
-                pressed && { opacity: 0.7, transform: [{ scale: 0.97 }] },
-              ]}
-              onPress={() =>
-                router.push({
-                  pathname: "/transactions",
-                  params: {
-                    year: String(selectedYear),
-                    month: String(selectedMonth),
-                  },
-                })
-              }
-            >
-              <CardsThreeIcon size={18} weight="bold" color="#1b7a33" />
-              <Text style={styles.allButtonText}>Ver todos</Text>
-            </Pressable>
-          </View>
-
-          {previewTransactions.length > 0 ? (
-            <View style={styles.transactionList}>
-              {previewTransactions.map((item, index) => (
-                <View key={item.id}>
-                  <Pressable
-                    onPress={() =>
-                      router.push({
-                        pathname: "/transaction/[id]",
-                        params: { id: String(item.id) },
-                      })
-                    }
-                  >
-                    <View style={styles.transactionItemList}>
-                      {item.type === "expense" ? (
-                        <MinusCircleIcon
-                          size={24}
-                          weight="duotone"
-                          color="#ff3b30"
-                        />
-                      ) : (
-                        <PlusCircleIcon
-                          size={24}
-                          weight="duotone"
-                          color="#28a745"
-                        />
-                      )}
-
-                      <View style={styles.dayCol}>
-                        <Text style={styles.dayText}>Dia</Text>
-                        <Text style={styles.dayNumber}>
-                          {formatDay(item.dateISO)}
+              )}
+              {delivery &&
+                prefs.weekly &&
+                isCurrentMonth &&
+                weekRunRateIncomeTransactions.length > 0 && (
+                  <View style={styles.mainChartCard}>
+                    <View style={styles.chartCardHeader}>
+                      <View>
+                        <Text style={styles.chartCardTitle}>
+                          Entregas na semana
                         </Text>
-                      </View>
 
-                      <View style={styles.transactionContent}>
-                        <View style={styles.transactionHeader}>
-                          <Text style={styles.titleText} numberOfLines={1}>
-                            {item.title}
+                        <View style={styles.chartMetricRow}>
+                          <Text style={styles.chartMetricValue}>
+                            R$ {formatBRL(weekStats.incomeCents)}
                           </Text>
-
-                          <Text
-                            style={[
-                              styles.amountText,
-                              item.type === "income"
-                                ? styles.amountIncome
-                                : styles.amountExpense,
-                            ]}
-                          >
-                            {item.type === "income" ? "+" : "-"}
-                            R$ {formatBRL(item.amountCents)}
-                          </Text>
+                          <Text style={styles.chartMetricSuffix}>total</Text>
                         </View>
                       </View>
-                    </View>
-                  </Pressable>
 
-                  {index < previewTransactions.length - 1 ? (
-                    <Separator />
-                  ) : null}
+                      {!!previousWeekRunRateIncomeTransactions.length && (
+                        <View style={styles.compareBadge}>
+                          <Text
+                            style={[
+                              styles.compareBadgeValue,
+                              weekIncomeDiffCents > 0
+                                ? styles.positive
+                                : weekIncomeDiffCents < 0
+                                  ? styles.negative
+                                  : null,
+                            ]}
+                          >
+                            {weekIncomeDiffCents === 0
+                              ? "R$ 0,00"
+                              : `R$ ${formatSignedBRL(weekIncomeDiffCents)}`}
+                          </Text>
+                          <Text style={styles.compareBadgeLabel}>
+                            vs. semana anterior até o mesmo dia
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+
+                    <View style={styles.weeklyChartViewport}>
+                      <WeeklyIncomeBarChart
+                        transactions={weekRunRateIncomeTransactions}
+                      />
+                    </View>
+                  </View>
+                )}
+              {delivery &&
+                prefs.weekly &&
+                runRateIncomeTransactions.length > 0 && (
+                  <View style={styles.mainChartCard}>
+                    <Text style={styles.chartCardTitle}>
+                      Recebimentos de entregas
+                    </Text>
+                    <Text style={styles.chartMetricValue}>
+                      R${" "}
+                      {formatBRL(
+                        project
+                          ? projection.projectedRunRateIncomeCents
+                          : runRateIncomeTransactions.reduce(
+                              (total, x) => total + x.amountCents,
+                              0,
+                            ),
+                      )}
+                    </Text>
+                    <Text style={styles.brandSubtitle}>
+                      {project
+                        ? "Tendência até o fim do mês pela média diária recebida."
+                        : isCurrentMonth
+                          ? "Recebido até hoje. A tendência aparece com recebimentos em três datas."
+                          : "Recebido no mês."}
+                    </Text>
+                    {bestWeekdayInsight && canProject(monthTransactions) && (
+                      <Text style={styles.brandSubtitle}>
+                        Maior soma por dia de recebimento ·{" "}
+                        {bestWeekdayInsight.label} · R${" "}
+                        {formatBRL(bestWeekdayInsight.valueCents)}
+                      </Text>
+                    )}
+                    {bestStoreInsight &&
+                      runRateIncomeTransactions.length > 1 && (
+                        <Text style={styles.brandSubtitle}>
+                          Maior soma por título · {bestStoreInsight.label} · R${" "}
+                          {formatBRL(bestStoreInsight.valueCents)}
+                        </Text>
+                      )}
+                  </View>
+                )}
+              <View style={styles.previewHeader}>
+                <Text style={styles.previewTitle}>Últimos lançamentos</Text>
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.allButton,
+                    pressed && { opacity: 0.7, transform: [{ scale: 0.97 }] },
+                  ]}
+                  onPress={() =>
+                    router.push({
+                      pathname: "/transactions",
+                      params: {
+                        year: String(selectedYear),
+                        month: String(selectedMonth),
+                      },
+                    })
+                  }
+                >
+                  <CardsThreeIcon size={18} weight="bold" color="#1b7a33" />
+                  <Text style={styles.allButtonText}>Ver todos</Text>
+                </Pressable>
+              </View>
+
+              {previewTransactions.length > 0 && (
+                <View style={styles.transactionList}>
+                  {previewTransactions.map((item, index) => (
+                    <View key={item.id}>
+                      <Pressable
+                        onPress={() =>
+                          router.push({
+                            pathname: "/transaction/[id]",
+                            params: { id: String(item.id) },
+                          })
+                        }
+                      >
+                        <View style={styles.transactionItemList}>
+                          {item.type === "expense" ? (
+                            <MinusCircleIcon
+                              size={24}
+                              weight="duotone"
+                              color="#ff3b30"
+                            />
+                          ) : (
+                            <PlusCircleIcon
+                              size={24}
+                              weight="duotone"
+                              color="#28a745"
+                            />
+                          )}
+
+                          <View style={styles.dayCol}>
+                            <Text style={styles.dayText}>Dia</Text>
+                            <Text style={styles.dayNumber}>
+                              {formatDay(item.dateISO)}
+                            </Text>
+                          </View>
+
+                          <View style={styles.transactionContent}>
+                            <View style={styles.transactionHeader}>
+                              <Text style={styles.titleText} numberOfLines={1}>
+                                {item.title}
+                              </Text>
+
+                              <Text
+                                style={[
+                                  styles.amountText,
+                                  item.type === "income"
+                                    ? styles.amountIncome
+                                    : styles.amountExpense,
+                                ]}
+                              >
+                                {item.type === "income" ? "+" : "-"}
+                                R$ {formatBRL(item.amountCents)}
+                              </Text>
+                            </View>
+                          </View>
+                        </View>
+                      </Pressable>
+
+                      {index < previewTransactions.length - 1 ? (
+                        <Separator />
+                      ) : null}
+                    </View>
+                  ))}
                 </View>
-              ))}
-            </View>
-          ) : (
-            <View style={styles.emptyContainer}>
-              <Text style={styles.emptyTitle}>
-                Sem lançamentos neste período
-              </Text>
-            </View>
+              )}
+            </>
           )}
         </View>
       </ScrollView>
@@ -765,6 +697,20 @@ export const styles = StyleSheet.create({
     flex: 1,
     paddingTop: 10,
   },
+  modeRow: {
+    flexDirection: "row",
+    gap: 6,
+    alignItems: "center",
+    flexWrap: "wrap",
+    marginTop: 12,
+  },
+  mode: {
+    paddingHorizontal: 12,
+    borderRadius: 18,
+    minHeight: 44,
+    justifyContent: "center",
+  },
+  active: { backgroundColor: "rgba(255,179,90,0.14)" },
   header: {
     paddingHorizontal: 20,
     paddingTop: 18,
@@ -797,6 +743,7 @@ export const styles = StyleSheet.create({
   },
 
   chartCardHeader: {
+    flexWrap: "wrap",
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "flex-start",
@@ -833,6 +780,7 @@ export const styles = StyleSheet.create({
 
   compareBadge: {
     minWidth: 112,
+    maxWidth: "100%",
     borderRadius: 16,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -866,36 +814,6 @@ export const styles = StyleSheet.create({
     backgroundColor: "rgba(255,255,255,0.045)",
   },
 
-  monthlyChartViewport: {
-    height: 165,
-    marginTop: 8,
-  },
-  heroTextBlock: {
-    marginTop: 28,
-  },
-
-  heroTitle: {
-    fontSize: 34,
-    fontWeight: "800",
-    color: "rgba(255,255,255,0.96)",
-  },
-
-  heroSubtitle: {
-    marginTop: 6,
-    fontSize: 16,
-    lineHeight: 22,
-    color: "rgba(255,255,255,0.62)",
-  },
-
-  periodCard: {
-    marginTop: 10,
-    borderRadius: 22,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.10)",
-    backgroundColor: "rgba(255,255,255,0.055)",
-  },
-
   periodHeader: {
     flexDirection: "row",
     alignItems: "center",
@@ -916,8 +834,8 @@ export const styles = StyleSheet.create({
   },
 
   periodArrowButton: {
-    width: 32,
-    height: 32,
+    width: 44,
+    height: 44,
     borderRadius: 16,
     alignItems: "center",
     justifyContent: "center",
@@ -927,7 +845,7 @@ export const styles = StyleSheet.create({
   periodTitle: {
     minWidth: 112,
     textAlign: "center",
-    fontSize: 14,
+    fontSize: 18,
     fontWeight: "800",
     textTransform: "capitalize",
     color: "rgba(255,255,255,0.90)",
@@ -946,32 +864,6 @@ export const styles = StyleSheet.create({
   settingsButton: {
     padding: 8,
   },
-  summaryRow: {
-    flexDirection: "row",
-    gap: 10,
-    marginTop: 12,
-    marginBottom: 10,
-  },
-  summaryCard: {
-    flex: 1,
-    minWidth: 0,
-    backgroundColor: "rgba(255,255,255,0.06)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.10)",
-    borderRadius: 10,
-    padding: 12,
-  },
-  summaryLabel: {
-    fontSize: 12,
-    opacity: 0.7,
-    marginBottom: 6,
-    color: "rgba(255,255,255,0.70)",
-  },
-  summaryNumber: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "rgba(255,255,255,0.90)",
-  },
   positive: {
     color: "#28a745",
   },
@@ -979,6 +871,8 @@ export const styles = StyleSheet.create({
     color: "#ff3b30",
   },
   previewHeader: {
+    flexWrap: "wrap",
+    gap: 8,
     marginTop: 14,
     flexDirection: "row",
     justifyContent: "space-between",
@@ -1055,159 +949,11 @@ export const styles = StyleSheet.create({
   amountExpense: {
     color: "#ff3b30",
   },
-  emptyContainer: {
-    paddingHorizontal: 24,
-    paddingVertical: 24,
-    alignItems: "center",
-  },
-  emptyTitle: {
-    fontSize: 16,
-    fontWeight: "700",
-    color: "rgba(255,255,255,0.90)",
-    marginBottom: 6,
-  },
-  emptySubtitle: {
-    fontSize: 13,
-    textAlign: "center",
-    color: "rgba(255,255,255,0.65)",
-  },
   separator: {
     height: 1,
     backgroundColor: "rgba(255,255,255,0.30)",
     marginLeft: 25,
     marginRight: 25,
     opacity: 0.7,
-  },
-  insightsSection: {
-    marginTop: 18,
-  },
-
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: "800",
-    color: "rgba(255,255,255,0.94)",
-    marginBottom: 10,
-  },
-
-  insightsGrid: {
-    marginTop: 10,
-    flexDirection: "row",
-    gap: 8,
-  },
-
-  smallInsightCard: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: 88,
-    borderRadius: 14,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.10)",
-    backgroundColor: "rgba(255,255,255,0.045)",
-    overflow: "hidden",
-  },
-
-  smallInsightLabel: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: "rgba(255,255,255,0.68)",
-  },
-
-  smallInsightValue: {
-    marginTop: 9,
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: "800",
-    color: "rgba(255,255,255,0.94)",
-  },
-
-  smallInsightHint: {
-    marginTop: 4,
-    fontSize: 11,
-    lineHeight: 14,
-    color: "#FFB35A",
-  },
-
-  categoryLegendDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-  },
-
-  expenseOverviewCard: {
-    borderRadius: 18,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.10)",
-    backgroundColor: "rgba(255,255,255,0.045)",
-  },
-
-  expenseOverviewHeader: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    justifyContent: "space-between",
-    gap: 12,
-  },
-
-  expenseOverviewTitle: {
-    fontSize: 14,
-    fontWeight: "800",
-    color: "rgba(255,255,255,0.88)",
-  },
-
-  expenseOverviewSubtitle: {
-    marginTop: 3,
-    fontSize: 11,
-    color: "rgba(255,255,255,0.48)",
-  },
-
-  expenseOverviewTotal: {
-    fontSize: 15,
-    fontWeight: "800",
-    color: "rgba(255,255,255,0.90)",
-  },
-
-  expenseOverviewContent: {
-    marginTop: 14,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 20,
-  },
-
-  expenseOverviewLegend: {
-    flex: 1,
-    gap: 9,
-  },
-
-  expenseLegendItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-
-  expenseLegendText: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-  },
-
-  expenseLegendLabel: {
-    flex: 1,
-    fontSize: 12,
-    color: "rgba(255,255,255,0.64)",
-  },
-
-  expenseLegendValue: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: "rgba(255,255,255,0.88)",
-  },
-
-  emptyInsightText: {
-    fontSize: 12,
-    color: "rgba(255,255,255,0.48)",
   },
 });

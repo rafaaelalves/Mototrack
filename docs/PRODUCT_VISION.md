@@ -1,5 +1,8 @@
 # Visão do produto
 
+## Dois usos do mesmo registro
+Quem quer só organizar o mês deve conseguir lançar uma compra e entender quanto sobrou sem cadastrar moto ou turno. Quem trabalha com entregas precisa também separar o dinheiro recebido da margem estimada pelo trabalho. Entregas é a visão inicial. Pessoal simplifica a apresentação no mesmo aparelho. Cada pessoa usa sua própria instalação. Os dados permanecem locais.
+
 Estado: consolidação de decisões e propostas em 14/12/2026; aberta a complementos do proprietário. Este documento não anuncia funcionalidades prontas.
 
 ## Propósito e público

@@ -71,7 +71,7 @@ export function parseCsvRecords(text: string): CsvRecord[] {
 function parseDateBr(value: string, line: number): string {
   const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value.trim());
   if (!match) throw new Error("Data inválida na linha " + line + ". Use DD/MM/AAAA.");
-  const [_, dd, mm, yyyy] = match;
+  const [, dd, mm, yyyy] = match;
   const year = Number(yyyy), iso = yyyy + "-" + mm + "-" + dd;
   const date = new Date(iso + "T00:00:00.000Z");
   if (year < 2000 || year > 2100 || !Number.isFinite(date.getTime()) ||

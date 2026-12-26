@@ -10,9 +10,10 @@ import {
   PlusIcon,
   XIcon,
 } from "phosphor-react-native";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState, useRef } from "react";
 import {
   FlatList,
+  ScrollView,
   Modal,
   Pressable,
   StyleSheet,
@@ -58,14 +59,32 @@ export default function TransactionsScreen() {
   const router = useRouter();
   const db = useSQLiteContext();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ year?: string; month?: string }>();
+  const params = useLocalSearchParams<{
+    year?: string;
+    month?: string;
+    kind?: string;
+    category?: string;
+    through?: string;
+  }>();
 
   const Separator = () => <View style={styles.separator} />;
 
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [search, setSearch] = useState("");
-  const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
-  const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>("all");
+  const initialType =
+    params.kind === "income" || params.kind === "expense" ? params.kind : "all";
+  const options =
+    initialType === "income" ? IncomeCategoryOptions : ExpenseCategoryOptions;
+  const initialCategory =
+    initialType === "all"
+      ? "all"
+      : params.category === "uncategorized"
+        ? "uncategorized"
+        : (options.find((x) => x.key === params.category)?.key ?? "all");
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>(initialType);
+  const [categoryFilter, setCategoryFilter] =
+    useState<CategoryFilter>(initialCategory);
+  const [through, cutoff] = useState(params.through);
   const [filterModalVisible, setFilterModalVisible] = useState(false);
 
   const categoryFilterOptions = useMemo(() => {
@@ -113,16 +132,32 @@ export default function TransactionsScreen() {
     month: selectedMonth,
   });
 
+  const request = useRef(0);
+  const [failed, fail] = useState(false);
   const load = useCallback(async () => {
-    const { startISO, endISO } = getMonthRange(selectedYear, selectedMonth);
-    const items = await listTransactionsByDateRange(db, startISO, endISO);
-    setTransactions(items);
-  }, [db, selectedYear, selectedMonth]);
+    const token = ++request.current;
+    fail(false);
+    setTransactions([]);
+    try {
+      const { startISO, endISO } = getMonthRange(selectedYear, selectedMonth);
+      const items = await listTransactionsByDateRange(
+        db,
+        startISO,
+        through && through >= startISO && through < endISO ? through : endISO,
+      );
+      if (token === request.current) setTransactions(items);
+    } catch {
+      if (token === request.current) fail(true);
+    }
+  }, [db, selectedYear, selectedMonth, through]);
 
   // carrega quando entra e quando muda ano/mês
   useFocusEffect(
     useCallback(() => {
-      load();
+      void load();
+      return () => {
+        request.current++;
+      };
     }, [load]),
   );
 
@@ -138,6 +173,7 @@ export default function TransactionsScreen() {
       newYear += 1;
     }
 
+    cutoff(undefined);
     setSelectedMonth(newMonth);
     setSelectedYear(newYear);
   }
@@ -208,6 +244,35 @@ export default function TransactionsScreen() {
         </View>
 
         <Text style={styles.screenTitle}>Lançamentos</Text>
+        {(typeFilter !== "all" || through) && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              setTypeFilter("all");
+              setCategoryFilter("all");
+              cutoff(undefined);
+            }}
+            style={{ paddingVertical: 10 }}
+          >
+            <Text style={{ color: "#FFCA8B" }}>
+              {[
+                typeFilter === "income"
+                  ? "Entradas"
+                  : typeFilter === "expense"
+                    ? "Saídas"
+                    : "Todos",
+                categoryFilter === "all"
+                  ? ""
+                  : categoryFilterOptions.find((x) => x.key === categoryFilter)
+                      ?.label,
+                through ? "até dia " + formatDay(through) : "",
+              ]
+                .filter(Boolean)
+                .join(" · ")}{" "}
+              × Limpar
+            </Text>
+          </Pressable>
+        )}
 
         <View style={styles.searchRow}>
           <View style={styles.searchInputWrapper}>
@@ -241,72 +306,82 @@ export default function TransactionsScreen() {
         </View>
       </View>
 
-      <FlatList
-        data={filteredTransactions}
-        keyExtractor={(item) => String(item.id)}
-        contentContainerStyle={[
-          styles.transactionList,
-          { paddingBottom: 120 + insets.bottom },
-        ]}
-        renderItem={({ item }) => (
-          <Pressable
-            onPress={() =>
-              router.push({
-                pathname: "/transaction/[id]",
-                params: { id: String(item.id) },
-              })
-            }
-          >
-            <View style={styles.transactionItemList}>
-              {item.type === "expense" ? (
-                <MinusCircleIcon size={24} weight="duotone" color="#ff3b30" />
-              ) : (
-                <PlusCircleIcon size={24} weight="duotone" color="#28a745" />
-              )}
+      {failed ? (
+        <Pressable style={styles.iconBtn} onPress={load}>
+          <Text style={{ color: "#FFCA8B" }}>
+            Erro ao carregar. Tentar novamente
+          </Text>
+        </Pressable>
+      ) : (
+        <FlatList
+          data={filteredTransactions}
+          keyExtractor={(item) => String(item.id)}
+          contentContainerStyle={[
+            styles.transactionList,
+            { paddingBottom: 120 + insets.bottom },
+          ]}
+          renderItem={({ item }) => (
+            <Pressable
+              onPress={() =>
+                router.push({
+                  pathname: "/transaction/[id]",
+                  params: { id: String(item.id) },
+                })
+              }
+            >
+              <View style={styles.transactionItemList}>
+                {item.type === "expense" ? (
+                  <MinusCircleIcon size={24} weight="duotone" color="#ff3b30" />
+                ) : (
+                  <PlusCircleIcon size={24} weight="duotone" color="#28a745" />
+                )}
 
-              <View style={styles.dayCol}>
-                <Text style={styles.dayText}>Dia</Text>
-                <Text style={styles.dayNumber}>{formatDay(item.dateISO)}</Text>
-              </View>
-
-              <View style={styles.transactionContent}>
-                <View style={styles.transactionHeader}>
-                  <Text style={styles.titleText} numberOfLines={1}>
-                    {item.title}
-                  </Text>
-
-                  <Text
-                    style={[
-                      styles.amountText,
-                      item.type === "income"
-                        ? styles.amountIncome
-                        : styles.amountExpense,
-                    ]}
-                  >
-                    {item.type === "income" ? "+" : "-"}
-                    R$ {formatBRL(item.amountCents)}
+                <View style={styles.dayCol}>
+                  <Text style={styles.dayText}>Dia</Text>
+                  <Text style={styles.dayNumber}>
+                    {formatDay(item.dateISO)}
                   </Text>
                 </View>
+
+                <View style={styles.transactionContent}>
+                  <View style={styles.transactionHeader}>
+                    <Text style={styles.titleText} numberOfLines={1}>
+                      {item.title}
+                    </Text>
+
+                    <Text
+                      style={[
+                        styles.amountText,
+                        item.type === "income"
+                          ? styles.amountIncome
+                          : styles.amountExpense,
+                      ]}
+                    >
+                      {item.type === "income" ? "+" : "-"}
+                      R$ {formatBRL(item.amountCents)}
+                    </Text>
+                  </View>
+                </View>
               </View>
+            </Pressable>
+          )}
+          ListEmptyComponent={
+            <View style={styles.emptyContainer}>
+              <Text style={styles.emptyTitle}>
+                {hasFilter
+                  ? "Nenhum lançamento encontrado"
+                  : "Sem lançamentos neste mês"}
+              </Text>
+              <Text style={styles.emptySubtitle}>
+                {hasFilter
+                  ? "Tente ajustar a busca ou limpar os filtros."
+                  : "Use o botão + nesta tela para adicionar um lançamento."}
+              </Text>
             </View>
-          </Pressable>
-        )}
-        ListEmptyComponent={
-          <View style={styles.emptyContainer}>
-            <Text style={styles.emptyTitle}>
-              {hasFilter
-                ? "Nenhum lançamento encontrado"
-                : "Sem lançamentos neste mês"}
-            </Text>
-            <Text style={styles.emptySubtitle}>
-              {hasFilter
-                ? "Tente ajustar a busca ou limpar os filtros."
-                : "Use o botão + nesta tela para adicionar um lançamento."}
-            </Text>
-          </View>
-        }
-        ItemSeparatorComponent={Separator}
-      />
+          }
+          ItemSeparatorComponent={Separator}
+        />
+      )}
       <Pressable
         style={({ pressed }) => [
           styles.add,
@@ -329,7 +404,10 @@ export default function TransactionsScreen() {
             style={styles.modalBackdrop}
             onPress={() => setFilterModalVisible(false)}
           />
-          <View style={styles.modalCard}>
+          <ScrollView
+            style={styles.modalCard}
+            contentContainerStyle={{ paddingBottom: 36 + insets.bottom }}
+          >
             <Text style={styles.modalTitle}>Filtros</Text>
 
             <Text style={styles.modalLabel}>Tipo</Text>
@@ -372,7 +450,7 @@ export default function TransactionsScreen() {
             <View style={styles.chipsRow}>
               {categoryFilterOptions.map((c) => {
                 const selected = categoryFilter === c.key;
-                const disabled = typeFilter == "all";
+                const disabled = typeFilter === "all";
                 return (
                   <Pressable
                     key={c.key}
@@ -406,13 +484,14 @@ export default function TransactionsScreen() {
               onPress={() => {
                 setTypeFilter("all");
                 setCategoryFilter("all");
+                cutoff(undefined);
                 setSearch("");
                 setFilterModalVisible(false);
               }}
             >
               <Text style={styles.clearButtonText}>Limpar filtros</Text>
             </Pressable>
-          </View>
+          </ScrollView>
         </View>
       </Modal>
     </SafeAreaView>
@@ -580,6 +659,8 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   modalCard: {
+    maxHeight: "85%",
+    flexGrow: 0,
     backgroundColor: "rgba(10,10,26,0.98)",
     padding: 16,
     borderTopLeftRadius: 16,

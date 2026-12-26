@@ -1,5 +1,9 @@
 # Roadmap do Mototrack
 
+**[Fase 3 em revisão](QA_PAINEL.md)** · Primeiro recorte com visões Entregas e Pessoal, comparação mensal, categorias detalhadas, resumo desde o primeiro turno e dados do abastecimento. Validar se alguém sem veículo consegue registrar uma despesa, encontrar sua origem no total e voltar ao mês sem ajuda.
+
+Depois, medir o tempo de lançamento e priorizar atalhos repetidos e exportação CSV com prévia e escolha dos campos. Avaliar recorrência e vencimentos quando houver um modelo para distinguir previsto, pago e atrasado sem duplicar caixa. Evitar pontuações de saúde financeira sem dados suficientes e critérios explicáveis.
+
 **[Fase 2 em validação](QA_RENTABILIDADE.md)** · A candidata reúne as entregas anteriores e acrescenta comparações, conferência de custos pendentes e simulação de metas. A integração depende do aceite no aparelho.
 
 [Estado verificado](CURRENT_STATE.md) · [Visão de produto](PRODUCT_VISION.md) · [Critérios de entrega](RELEASE_CRITERIA.md)

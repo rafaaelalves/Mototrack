@@ -1,3 +1,4 @@
+import { isTransactionCategory } from "./categories.ts";
 import { parseVehicleLogs, type VehicleLog } from "./vehicleLog.ts";
 import { deliveryReceipts, parsePayments, type Payment } from "./payments.ts";
 import { parseShiftData, type ShiftData } from "./shifts.ts";
@@ -65,16 +66,6 @@ export type BackupFile = {
   bankImportBatches: BankImportBatchBackup[];
   bankImportEvents: BankImportEventBackup[];
 };
-
-const validIncomeCategories = new Set(["salary", "delivery", "one_off"]);
-const validExpenseCategories = new Set([
-  "fuel",
-  "food",
-  "maintenance",
-  "vehicle",
-  "health",
-  "other",
-]);
 
 function objectAt(value: unknown, label: string): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -156,10 +147,7 @@ function parseTransaction(value: unknown, index: number): Transaction {
   if (categoryValue !== null && typeof categoryValue !== "string") {
     throw new Error(`${label}: categoria inválida.`);
   }
-  const allowed = row.type === "income"
-    ? validIncomeCategories
-    : validExpenseCategories;
-  if (categoryValue !== null && !allowed.has(categoryValue)) {
+  if (categoryValue !== null && !isTransactionCategory(row.type, categoryValue)) {
     throw new Error(
       `${label}: categoria não reconhecida (${categoryValue}). Não alteramos os dados automaticamente.`,
     );
@@ -206,8 +194,9 @@ function validBankCategory(
 ): string | null {
   if (category === null || category === undefined) return null;
   if (typeof category !== "string") throw new Error(label + ": categoria inválida.");
-  const allowed = type === "income" ? validIncomeCategories : validExpenseCategories;
-  if (!allowed.has(category)) throw new Error(label + ": categoria desconhecida.");
+  if (!isTransactionCategory(type, category)) {
+    throw new Error(label + ": categoria desconhecida.");
+  }
   return category;
 }
 

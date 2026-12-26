@@ -1,0 +1,11 @@
+# Painel e abastecimentos no Android
+
+Usar a variante isolada `com.rafah_as9.mototrack.test`. Guardar uma cópia externa anterior à atualização. A versão do backup continua v7, mas versões antigas podem rejeitar novas categorias ou descartar campos desconhecidos. Restaurar na mesma versão ou em outra comprovadamente compatível. Usar dados fictícios em uma instalação de teste.
+
+1. Abrir um mês vazio. Verificar ausência de percentuais sem receita, projeções e gráficos fictícios. Escolher Pessoal. Registrar uma saída de R$ 60 em Moradia sem informar veículo. Conferir resultado negativo e ausência de taxa de economia.
+2. Registrar R$ 300 de salário e R$ 30 de Lazer no mesmo mês. Esperar R$ 210 de resultado e 70% da receita. Abrir as saídas e depois Moradia. Conferir R$ 90 e R$ 60 respectivamente. Voltar, ocultar o gráfico, reabrir o app e verificar preferências.
+3. Comparar o mês atual com o anterior até o último dia comum já transcorrido. Conferir que um lançamento futuro fica fora do subtotal até hoje e aparece em Ver todos sem filtros. Comparar também dois meses encerrados de durações diferentes.
+4. Voltar a Entregas. Conferir o mesmo caixa. Registrar um turno e vincular uma entrada. Verificar um único recebimento, indicação do vínculo e ausência de projeção com uma só data. Salário fica fora da margem. Editar pelo modo Pessoal um registro com km e conferir preservação de distância e vínculo.
+5. No diário da mesma moto, registrar cheio em 1000 km, parcial de 4 L em 1100 km e cheio de 6 L em 1250 km. Esperar 250 km / 10 L = 25 km/L. Conferir preço por litro e distância entre paradas. Repetir sem confirmar o último cheio e verificar que o ciclo fica aberto. Uma marca antes de abastecer não comprova tanque completo depois.
+6. Em Preparar resumo dos abastecimentos, selecionar o texto. Conferir as últimas 12 paradas da moto em ordem cronológica, sem identificadores, serviços ou outros lançamentos. Verificar que abrir e fechar o resumo não modifica o caixa nem envia dados.
+7. Exportar e restaurar na mesma versão. Conferir categorias, vínculo, tipo de combustível, marcações e registros antigos sem esses campos. As preferências são locais e ficam fora do backup. Repetir o [roteiro de rentabilidade](QA_RENTABILIDADE.md) quando houver histórico suficiente.

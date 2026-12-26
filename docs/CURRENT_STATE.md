@@ -1,5 +1,11 @@
 # Estado do Mototrack
 
+**[Fase 3 em revisão](QA_PAINEL.md)** · `feat/phase3-painel` parte do [PR #22](https://github.com/rafaaelalves/Mototrack/pull/22) em 369267c. O teste anterior confirmou um turno vinculado a uma entrada. Comparações e simulações continuam em avaliação. Esta etapa acrescenta painel configurável, categorias pessoais, detalhamento do mês e leitura dos abastecimentos. Banco e backup v7 mantidos. Preferências de exibição ficam no aparelho.
+
+Checkout descartável com Node 22 e SDK 54 passou em npm ci, expo install --check, Doctor 18/18, rotas, TypeScript, 202 testes, lint sem avisos, export Android e prebuild sem instalação. Expo e Gradle confirmaram `com.rafah_as9.mototrack.test`. Pendente testar em aparelho.
+
+Sem mudanças de dependências. npm audit encontrou 26 alertas, 21 com --omit=dev, nove altos e nenhum crítico nos dois recortes. O mapa Android inclui @react-navigation/core, expo-router, query-string e decode-uri-component na cadeia de decodificação de URLs. Revisar versões compatíveis e entradas externas antes de distribuição ampla. Presença no mapa não comprova exploração. css-select, domutils, image-size, postcss e tar ficaram fora do JS exportado e exigem atenção nas ferramentas e na cadeia de build.
+
 **[Fase 2 em validação](QA_RENTABILIDADE.md)** · A branch `feat/phase2-rentabilidade` parte do [PR #21](https://github.com/rafaaelalves/Mototrack/pull/21) em 8bdf602. Inclui relatório por mês, 90 dias ou histórico completo, filtro por veículo, correção de pendências e simulação de metas com conferência retrospectiva. Região, hora de início e trajetos são campos opcionais do turno. Banco e JSON continuam na v7. A simulação é temporária e o relatório só altera os dados ao confirmar uma edição.
 
 Validação local em checkout descartável com Node 22 e SDK 54. Instalação limpa, versões Expo, Doctor 18/18, rotas, tipos, 184 testes, bundle e prebuild passaram. Expo e Gradle confirmaram `com.rafah_as9.mototrack.test`. O exemplo do roteiro passou em UTC e America/Sao_Paulo. Lint com três avisos anteriores e zero erros. O teste em aparelho e o acompanhamento do erro com dados de trabalho seguem pendentes.
