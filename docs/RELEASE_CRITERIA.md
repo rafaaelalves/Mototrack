@@ -1,5 +1,7 @@
 # Critérios de entrega do Mototrack
 
+**[Fase 3](QA_PAINEL.md)** · Validar troca e persistência de visão, totais e filtros equivalentes, uso sem veículo, mês vazio e turno único. Conferir consumo com parciais e lacunas, privacidade do texto selecionável e restauração das novas categorias e campos opcionais. Manter os critérios das etapas anteriores.
+
 **[Fase 2](QA_RENTABILIDADE.md)** · Conferir totais ponderados, amostras mínimas, margens negativas, sobreposições, despesas alteradas, trajetos e edição pelo relatório. Exigir que a simulação preserve o caixa, separe datas de referência e avaliação e mostre o erro em mês encerrado. Validar retorno de tela e restauração dos campos opcionais em aparelho.
 
 **[Fase 1C](QA_VEICULO.md)** · Exigir migração v6 → v7 e restauração v7 com diário, turnos e repasses. Validar em aparelho as medições entre tanques cheios com parciais e lacunas, a separação por veículo, o primeiro limite de revisão e a correção de leituras. Confirmar que salvar no diário preserva o caixa e aplicar uma taxa mantém os turnos registrados e os demais parâmetros.

@@ -4,7 +4,11 @@ import type {
   ImportStatus,
   NubankAccountRow,
 } from "../domain/nubankCsv";
-import type { ExpenseCategory, IncomeCategory } from "../domain/categories";
+import {
+  isTransactionCategory,
+  type ExpenseCategory,
+  type IncomeCategory,
+} from "../domain/categories.ts";
 import type { TransactionType } from "../domain/transaction";
 
 const NUBANK_ACCOUNT_SOURCE = "nubank-account";
@@ -299,7 +303,7 @@ export async function getLearnedCategoryCore(
   const unique = [...new Set(matching.map((r) => r.category))];
   if (unique.length !== 1 || unique[0] === null) return null;
   const category = unique[0];
-  if (type === "income" ? !ALLOWED_INCOME.has(category) : !ALLOWED_EXPENSE.has(category)) {
+  if (!isTransactionCategory(type, category)) {
     return null;
   }
   return {
@@ -326,19 +330,16 @@ function provenance(sourceId: string): string {
   return "mototrack:nubank-account:" + sourceId;
 }
 
-const ALLOWED_INCOME = new Set(["salary", "delivery", "one_off"]);
-const ALLOWED_EXPENSE = new Set(["fuel", "food", "maintenance", "vehicle", "health", "other"]);
-
 function validateCategory(
   type: TransactionType,
   action: ImportAction,
   category: string | null,
 ): void {
   if (action !== "import") return;
-  if (type === "income" && (!category || !ALLOWED_INCOME.has(category))) {
+  if (type === "income" && (!category || !isTransactionCategory(type, category))) {
     throw new Error("Escolha uma categoria para a entrada antes de importar.");
   }
-  if (type === "expense" && category !== null && !ALLOWED_EXPENSE.has(category)) {
+  if (type === "expense" && category !== null && !isTransactionCategory(type, category)) {
     throw new Error("Categoria de despesa não reconhecida.");
   }
 }
@@ -523,9 +524,8 @@ export async function saveBankImportDraftCore(
     [itemId, NUBANK_ACCOUNT_SOURCE],
   );
   if (!item) throw new Error("Movimentação não está mais pendente.");
-  if (category !== null) {
-    const allowed = item.type === "income" ? ALLOWED_INCOME : ALLOWED_EXPENSE;
-    if (!allowed.has(category)) throw new Error("Categoria de rascunho inválida.");
+  if (category !== null && !isTransactionCategory(item.type, category)) {
+    throw new Error("Categoria de rascunho inválida.");
   }
   await db.runAsync(
     "UPDATE bank_import_rows SET category=?, updatedAt=? " +
@@ -689,10 +689,6 @@ export type SmartReadyPreview = {
 export type SkipReason = "duplicate_rejected" | "not_relevant" |
   "own_transfer" | "already_recorded_card_payment" | "other_non_accounting";
 
-function validExplicitCategory(type: TransactionType, category: string): boolean {
-  return type === "income" ? ALLOWED_INCOME.has(category) : ALLOWED_EXPENSE.has(category);
-}
-
 /** Nenhuma gravação: classificação automática é sempre uma proposta revisável. */
 export async function analyzeSmartBatchCore(
   db: SqlConnection,
@@ -736,7 +732,7 @@ export async function analyzeSmartBatchCore(
     for(const [value,from] of [
       [row.category,"manual"],[row.ruleCategory,"rule"],[row.suggestedCategory,"pattern"],
     ] as const) {
-      if (value && validExplicitCategory(row.type,value)) {
+      if (value && isTransactionCategory(row.type,value)) {
         effectiveCategory=value; origin=from; break;
       }
     }
@@ -751,7 +747,7 @@ export async function analyzeSmartBatchCore(
         learning.set(lookup, await getLearnedCategoryCore(db,row.merchantKey,row.type));
       }
       const found = learning.get(lookup);
-      if (found && validExplicitCategory(row.type,found.category)) {
+      if (found && isTransactionCategory(row.type,found.category)) {
         effectiveCategory=found.category; origin="history";
       }
     }
@@ -908,7 +904,7 @@ export async function rememberCategoryGroupCore(
     "SELECT merchantKey,type,createdAt FROM bank_import_rows WHERE id=? AND source=? AND status='pending';",
     [rowId,NUBANK_ACCOUNT_SOURCE],
   );
-  if(!source || !validExplicitCategory(source.type,category))throw new Error("Categoria ou lançamento inválido.");
+  if(!source || !isTransactionCategory(source.type,category))throw new Error("Categoria ou lançamento inválido.");
   const selector=selectionPredicate(scope,source.merchantKey);
   const params=[NUBANK_ACCOUNT_SOURCE,source.createdAt,source.type,...selector.values];
   const stores=await db.getAllAsync<{merchantKey:string}>(

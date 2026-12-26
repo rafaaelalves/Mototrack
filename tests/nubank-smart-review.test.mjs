@@ -6,7 +6,7 @@ import { parseBackupFile } from "../src/domain/backupValidation.ts";
 import { replaceTransactions } from "../src/db/restoreCore.ts";
 import { parseNubankAccountCsv } from "../src/domain/nubankCsv.ts";
 import {
-  analyzeSmartBatchCore, createReadyPreview, approveReadyBatchCore,
+  analyzeSmartBatchCore, createReadyPreview, approveReadyBatchCore, saveBankImportDraftCore,
   mergeExistingBankRowCore, unmergeBankRowCore, skipBankRowCore, rememberCategoryGroupCore,
   reopenExcludedBankRowCore, listExcludedBankRowsCore,
   listImportBatchesCore, listBankImportItemsCore, stageNubankRowsCore,
@@ -219,4 +219,32 @@ test("migração v3→v7 conserva dados e adiciona estado mesclado",async t=>{
   assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM bank_import_rows").get().n,5);
   assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM bank_import_batches").get().n,1);
   assert.ok(sql.prepare("PRAGMA table_info(bank_import_rows)").all().some(c=>c.name==="resolutionReason"));
+});
+
+test("categoria pessoal só entra no caixa após revisão e aprovação explícita", async t => {
+  const { sql, db } = setup(t);
+  await migrateDatabase(db);
+  const csv = h + item(1, "10.50", "LOJA TESTE");
+  const { batchCreatedAt } = await atomic(sql, () => stageNubankRowsCore(db, parseNubankAccountCsv(csv)));
+  const before = await analyzeSmartBatchCore(db, batchCreatedAt);
+  assert.equal(before.category, 1);
+  const rowId = before.items[0].id;
+  for (const invalid of ["salary", "unknown"]) {
+    await assert.rejects(() => saveBankImportDraftCore(db, rowId, invalid), /rascunho inválida/);
+  }
+  await saveBankImportDraftCore(db, rowId, "shopping");
+  const backup = parseBackupFile({
+    version: 7, exportedAt: Date.now(), transactions: [], payments: [], vehicleLogs: [],
+    shiftData: { vehicles: [], shifts: [], revisions: [] },
+    bankImportRows: await db.getAllAsync("SELECT * FROM bank_import_rows"),
+    bankImportBatches: await db.getAllAsync("SELECT * FROM bank_import_batches"),
+    bankImportRules: [], bankImportEvents: [],
+  });
+  assert.equal(backup.bankImportRows[0].category, "shopping");
+  const preview = createReadyPreview(await analyzeSmartBatchCore(db, batchCreatedAt));
+  assert.deepEqual(preview.entries, [{ id: rowId, category: "shopping", type: "expense", amountCents: 1050 }]);
+  assert.equal(active(sql), 0);
+  await atomic(sql, () => approveReadyBatchCore(db, preview));
+  assert.equal(sql.prepare("SELECT category FROM transactions").get().category, "shopping");
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM bank_import_rules").get().n, 0);
 });

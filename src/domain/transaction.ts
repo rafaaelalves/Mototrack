@@ -2,7 +2,7 @@ import {
   ExpenseCategoryOptions,
   type ExpenseCategory,
   type IncomeCategory,
-} from "./categories";
+} from "./categories.ts";
 
 export type TransactionType = "income" | "expense";
 

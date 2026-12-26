@@ -1,3 +1,4 @@
+import {Preferences} from "@/src/ui/dashboard/Preferences";
 // app/settings.tsx
 import {
   exportBackup, importBackupFromFile, listRecoveryBackups,
@@ -42,6 +43,7 @@ export default function Settings() {
       </View>
 
       <ScrollView>
+        <Preferences/>
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Backup local</Text>
           <Text style={styles.sectionSubtitle}>

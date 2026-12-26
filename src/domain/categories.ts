@@ -4,6 +4,13 @@ export const ExpenseCategoryOptions = [
   { key: "maintenance", label: "Manutenção" },
   { key: "vehicle", label: "Veículo" },
   { key: "health", label: "Saúde" },
+  { key: "housing", label: "Moradia" },
+  { key: "utilities", label: "Contas da casa" },
+  { key: "transportation", label: "Transporte" },
+  { key: "education", label: "Educação" },
+  { key: "leisure", label: "Lazer" },
+  { key: "shopping", label: "Compras" },
+  { key: "subscriptions", label: "Assinaturas" },
   { key: "other", label: "Outros" },
 ] as const;
 
@@ -22,6 +29,18 @@ export const IncomeCategoryOptions = [
 ] as const;
 
 export type IncomeCategory = (typeof IncomeCategoryOptions)[number]["key"];
+
+const categoryKeys = {
+  income: new Set<string>(IncomeCategoryOptions.map(({ key }) => key)),
+  expense: new Set<string>(ExpenseCategoryOptions.map(({ key }) => key)),
+};
+
+export function isTransactionCategory(
+  type: "income" | "expense",
+  category: string,
+): boolean {
+  return categoryKeys[type].has(category);
+}
 
 export type IncomeProjectionBehavior =
   (typeof IncomeCategoryOptions)[number]["projectionBehavior"];

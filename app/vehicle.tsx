@@ -20,7 +20,12 @@ import {
   readVehicleLogs,
   saveVehicleLog,
 } from "@/src/db/vehicleLog";
-import { analyzeVehicle, type VehicleLog } from "@/src/domain/vehicleLog";
+import {
+  analyzeDiary,
+  fuelText,
+  analyzeVehicle,
+  type VehicleLog,
+} from "@/src/domain/vehicleLog";
 import type { Vehicle, Rates } from "@/src/domain/shifts";
 import { Button, Field, day, id, money, s } from "@/src/ui/shifts/Screen";
 import { decimal, localDay } from "@/src/ui/shifts/fields";
@@ -120,17 +125,28 @@ function RecordForm({
             value={d.liters}
             set={(liters) => set({ ...d, liters })}
           />
+          <Field
+            label="Tipo de combustível (opcional)"
+            text
+            value={d.fuelType}
+            set={(fuelType) => set({ ...d, fuelType })}
+          />
           <Text style={s.bold}>Completou o tanque?</Text>
           <View style={s.row}>
-            {[true, false].map((full) => (
+            {([true, false, "unknown"] as const).map((full) => (
               <Button
                 key={String(full)}
                 primary={d.full === full}
-                label={full ? "Sim, enchi" : "Só uma parte"}
+                label={full === "unknown" ? "Não sei" : full ? "Sim" : "Não"}
                 press={() => set({ ...d, full })}
               />
             ))}
           </View>
+          {d.full === "unknown" && (
+            <Text style={s.body}>
+              Só um tanque cheio confirmado fecha a medição de consumo.
+            </Text>
+          )}
           <View style={[s.row, { alignItems: "center" }]}>
             <Switch
               accessibilityLabel="Faltou registrar abastecimento"
@@ -252,8 +268,9 @@ function Overview({
   apply: (vehicle: Vehicle) => void;
 }) {
   const { vehicle: v, logs } = data;
-  const a = analyzeVehicle(logs, v.id);
+  const { summary: a, fills, referenceKm } = analyzeDiary(logs, v.id);
   const [limit, more] = useState(12);
+  const [copy, showCopy] = useState(false);
   const lastFuel = logs.find((x) => x.kind === "fuel");
   function rate(key: keyof Rates, label: string, unit: string) {
     const value = a[key],
@@ -356,9 +373,14 @@ function Overview({
           </>
         ) : (
           <Text style={s.body}>
-            Registre dois tanques cheios e todos os abastecimentos entre eles.
-            Somamos os litros colocados depois do primeiro tanque até completar
-            de novo.
+            {referenceKm === null
+              ? "Falta o primeiro tanque cheio confirmado para iniciar a medição."
+              : a.cycles === 0
+                ? "Medição iniciada aos " +
+                  referenceKm +
+                  " km. Complete o tanque de novo para ver o consumo."
+                : "Confira a quilometragem e os litros do período."}{" "}
+            Registre todos os abastecimentos entre tanques cheios.
           </Text>
         )}
         {rate("consumptionMilli", "Consumo médio", "km/l")}
@@ -420,32 +442,78 @@ function Overview({
         </Text>
         {rate("reserveMilli", "Reserva estimada", "R$/km")}
       </View>
-      {!!logs.length && <Text style={s.title}>Histórico · {logs.length}</Text>}
-      {logs.slice(0, limit).map((x) => (
-        <View key={x.id} style={s.card}>
-          <Text style={s.bold}>
-            {x.kind === "service"
-              ? x.name
-              : x.full
-                ? "Tanque cheio"
-                : "Abastecimento parcial"}{" "}
-            · {money(x.amountCents)}
-          </Text>
-          <Text style={s.body}>
-            {day(x.dateISO)} · {x.odometerKm} km
-            {x.kind === "fuel"
-              ? " · " +
-                decimal(x.litersMilli, 3) +
-                " L" +
-                (x.restart ? " · Reinício" : "")
-              : ""}
-          </Text>
+      {lastFuel && (
+        <View style={s.card}>
           <Button
-            label="Conferir e editar"
-            press={() => edit({ kind: x.kind, previous: x })}
+            label={
+              copy ? "Fechar resumo" : "Preparar resumo dos abastecimentos"
+            }
+            press={() => showCopy(!copy)}
           />
+          {copy && (
+            <>
+              <Text style={s.body}>
+                Até 12 abastecimentos desta moto, do mais antigo ao mais
+                recente. Confira antes de compartilhar. Toque e segure para
+                selecionar e copiar.
+              </Text>
+              <Text selectable style={s.bold}>
+                {fuelText(logs, v.id)}
+              </Text>
+            </>
+          )}
         </View>
-      ))}
+      )}
+      {!!logs.length && <Text style={s.title}>Histórico · {logs.length}</Text>}
+      {logs.slice(0, limit).map((x) => {
+        const fill = fills.get(x.id);
+        const interval = fill?.interval;
+        return (
+          <View key={x.id} style={s.card}>
+            <Text style={s.bold}>
+              {x.kind === "service"
+                ? x.name
+                : x.fullUnknown
+                  ? "Tanque sem confirmação"
+                  : x.full
+                    ? "Tanque cheio"
+                    : "Abastecimento parcial"}{" "}
+              · {money(x.amountCents)}
+            </Text>
+            <Text style={s.body}>
+              {day(x.dateISO)} · {x.odometerKm} km
+              {x.kind === "fuel" && x.restart ? " · Reinício" : ""}
+            </Text>
+            {x.kind === "fuel" && fill && (
+              <>
+                <Text style={s.body}>
+                  {x.fuelType ? x.fuelType + " · " : ""}
+                  {decimal(x.litersMilli, 3)} L
+                  {fill.priceMilli !== null
+                    ? " · R$ " + decimal(fill.priceMilli, 3) + "/L"
+                    : ""}
+                </Text>
+                {fill.distanceKm !== null && (
+                  <Text style={s.body}>
+                    {fill.distanceKm} km desde o abastecimento anterior
+                  </Text>
+                )}
+                {interval && interval.consumptionMilli !== null && (
+                  <Text style={s.notice}>
+                    Entre tanques cheios · {interval.km} km ÷{" "}
+                    {decimal(interval.litersMilli, 3)} L ={" "}
+                    {decimal(interval.consumptionMilli, 3)} km/L
+                  </Text>
+                )}
+              </>
+            )}
+            <Button
+              label="Conferir e editar"
+              press={() => edit({ kind: x.kind, previous: x })}
+            />
+          </View>
+        );
+      })}
       {limit < logs.length && (
         <Button label="Mostrar mais" press={() => more(limit + 12)} />
       )}

@@ -1,5 +1,5 @@
 import { DashPathEffect, useFont } from "@shopify/react-native-skia";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { CartesianChart, Line } from "victory-native";
 
@@ -8,6 +8,7 @@ import type { Transaction } from "@/src/domain/transaction";
 import { Nunito_400Regular } from "@expo-google-fonts/nunito";
 
 type Props = {
+  showProjection?: boolean;
   year: number;
   month: number; // 1..12
   currentTransactions: Transaction[];
@@ -64,6 +65,7 @@ function formatYAxisLabel(value: number) {
 }
 
 export function MonthlyIncomeExpenseChart({
+  showProjection = true,
   year,
   month,
   currentTransactions,
@@ -71,10 +73,10 @@ export function MonthlyIncomeExpenseChart({
 }: Props) {
   const font = useFont(Nunito_400Regular as any, 11);
 
-  const [visibleSeries, setVisibleSeries] = useState({
+  const visibleSeries = {
     current: true,
-    previous: true,
-  });
+    previous: previousTransactions.length > 0,
+  };
 
   const data: Datum[] = useMemo(() => {
     const currentMonthDays = daysInMonth(year, month);
@@ -143,7 +145,11 @@ export function MonthlyIncomeExpenseChart({
 
       let incomeProjected: number | null = null;
 
-      if (isSelectedCurrentMonth && day >= safeLastActualDay) {
+      if (
+        showProjection &&
+        isSelectedCurrentMonth &&
+        day >= safeLastActualDay
+      ) {
         const projectedDaysAfterStart = day - safeLastActualDay;
 
         incomeProjected =
@@ -160,7 +166,7 @@ export function MonthlyIncomeExpenseChart({
         incomeProjected,
       };
     });
-  }, [currentTransactions, previousTransactions, year, month]);
+  }, [currentTransactions, previousTransactions, year, month, showProjection]);
 
   const hasAnyData = data.some(
     (item) =>
@@ -253,7 +259,7 @@ export function MonthlyIncomeExpenseChart({
                   animate={{ type: "timing", duration: 250 }}
                 />
               ) : null}
-              {visibleSeries.current ? (
+              {showProjection && visibleSeries.current ? (
                 <Line
                   points={points.incomeProjected}
                   strokeWidth={2}
@@ -279,10 +285,12 @@ export function MonthlyIncomeExpenseChart({
           <Text style={styles.legendText}>Saídas</Text>
         </View>
       </View>
-      {year === new Date().getFullYear() && month === new Date().getMonth() + 1 ? (
+      {showProjection &&
+      year === new Date().getFullYear() &&
+      month === new Date().getMonth() + 1 ? (
         <Text style={styles.projectionNote}>
-          Linha pontilhada: tendência linear das entregas registradas.
-          Não prevê despesas futuras nem salário ainda não lançado.
+          Linha pontilhada: tendência linear das entregas registradas. Não prevê
+          despesas futuras nem salário ainda não lançado.
         </Text>
       ) : null}
     </View>
@@ -291,7 +299,7 @@ export function MonthlyIncomeExpenseChart({
 
 const styles = StyleSheet.create({
   container: {
-    flex: 1,
+    marginTop: 12,
   },
 
   chartWrapper: {

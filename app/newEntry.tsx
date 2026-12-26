@@ -1,3 +1,4 @@
+import { useDashboard } from "@/src/ui/dashboard/Preferences";
 import { EntryShift } from "@/src/ui/shifts/EntryShift";
 import { units } from "@/src/ui/shifts/fields";
 import { createPaidEntry, type PaymentTarget } from "@/src/db/payments";
@@ -91,11 +92,14 @@ export default function NewEntry() {
   const [fade] = useState(() => new Animated.Value(0));
 
   const params = useLocalSearchParams<{
+    kind?: string;
     id?: string;
     shiftId?: string;
     amountCents?: string;
     title?: string;
   }>();
+  const { prefs } = useDashboard();
+  const personal = prefs.mode === "personal";
   const editingId = params.id ? Number(params.id) : null;
   const isEditing = Number.isFinite(editingId) && editingId !== null;
 
@@ -105,7 +109,9 @@ export default function NewEntry() {
   const saving = useRef(false);
   const [nextStep, setNextStep] = useState<"none" | "link" | "create">("none");
   const [linked, setLinked] = useState(false);
-  const [type, setType] = useState<"income" | "expense">("income");
+  const [type, setType] = useState<"income" | "expense">(
+    !isEditing && !shiftId && params.kind === "expense" ? "expense" : "income",
+  );
   const [amount, setAmount] = useState(
     shiftId && Number.isSafeInteger(Number(params.amountCents))
       ? (Number(params.amountCents) / 100).toFixed(2).replace(".", ",")
@@ -125,6 +131,7 @@ export default function NewEntry() {
 
   const [expenseCategory, setExpenseCategory] =
     useState<ExpenseCategory | null>(null);
+  const [hadDistance, setHadDistance] = useState(false);
   const [km, setKm] = useState(""); // string porque vem do TextInput
 
   const [selectedDate, setSelectedDate] = useState(new Date()); // Data atual
@@ -190,6 +197,7 @@ export default function NewEntry() {
               .replace(/\.$/, "")
               .replace(".", ",")
           : "";
+      setHadDistance(tx.distanceMeters !== null);
       setKm(kmValue);
     })();
   }, [db, isEditing, editingId]);
@@ -468,7 +476,7 @@ export default function NewEntry() {
                 placeholderTextColor="rgba(255,255,255,0.45)"
               />
             </View>
-            {type === "income" && (
+            {type === "income" && (!personal || !!shiftId || hadDistance) && (
               <View style={styles.formGroup}>
                 <Text style={styles.label}>KM rodados (opcional)</Text>
                 <TextInput
@@ -550,7 +558,9 @@ export default function NewEntry() {
               <View style={styles.formGroup}>
                 <Text style={styles.label}>Categoria</Text>
                 <Text style={styles.helperText}>
-                  Define como esta entrada participa das projeções.
+                  {personal
+                    ? "Escolha a origem da entrada."
+                    : "Define como esta entrada participa das projeções."}
                 </Text>
 
                 <View style={styles.chipsRow}>
@@ -586,49 +596,51 @@ export default function NewEntry() {
                 </View>
               </View>
             )}
-            {type === "income" && incomeCategory === "delivery" && (
-              <View style={styles.formGroup}>
-                <Text style={styles.label}>
-                  {shiftId ? "Recebimento do turno" : "Turno (opcional)"}
-                </Text>
-                <Text style={styles.helperText}>
-                  {shiftId
-                    ? "Use até duas casas decimais, sem separador de milhar. Confira a data do recebimento. Se já consta no extrato, volte e vincule a entrada existente."
-                    : "Salve a entrada uma única vez. Para vincular, use até duas casas decimais sem separador de milhar."}
-                </Text>
-                {!shiftId && (
-                  <View style={styles.chipsRow}>
-                    {(
-                      [
-                        ["none", "Só lançamento"],
-                        ["create", "Novo turno"],
-                        ["link", "Vincular turno"],
-                      ] as const
-                    ).map(([key, name]) => (
-                      <Pressable
-                        key={key}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected: nextStep === key }}
-                        onPress={() => setNextStep(key)}
-                        style={[
-                          styles.chip,
-                          nextStep === key && styles.chipSelected,
-                        ]}
-                      >
-                        <Text
+            {type === "income" &&
+              incomeCategory === "delivery" &&
+              (!personal || !!shiftId) && (
+                <View style={styles.formGroup}>
+                  <Text style={styles.label}>
+                    {shiftId ? "Recebimento do turno" : "Turno (opcional)"}
+                  </Text>
+                  <Text style={styles.helperText}>
+                    {shiftId
+                      ? "Use até duas casas decimais, sem separador de milhar. Confira a data do recebimento. Se já consta no extrato, volte e vincule a entrada existente."
+                      : "Salve a entrada uma única vez. Para vincular, use até duas casas decimais sem separador de milhar."}
+                  </Text>
+                  {!shiftId && (
+                    <View style={styles.chipsRow}>
+                      {(
+                        [
+                          ["none", "Só lançamento"],
+                          ["create", "Novo turno"],
+                          ["link", "Vincular turno"],
+                        ] as const
+                      ).map(([key, name]) => (
+                        <Pressable
+                          key={key}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: nextStep === key }}
+                          onPress={() => setNextStep(key)}
                           style={[
-                            styles.chipText,
-                            nextStep === key && styles.chipTextSelected,
+                            styles.chip,
+                            nextStep === key && styles.chipSelected,
                           ]}
                         >
-                          {name}
-                        </Text>
-                      </Pressable>
-                    ))}
-                  </View>
-                )}
-              </View>
-            )}
+                          <Text
+                            style={[
+                              styles.chipText,
+                              nextStep === key && styles.chipTextSelected,
+                            ]}
+                          >
+                            {name}
+                          </Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  )}
+                </View>
+              )}
             {type === "expense" && (
               <View style={styles.formGroup}>
                 <Text style={styles.label}>Categoria</Text>
@@ -637,7 +649,18 @@ export default function NewEntry() {
                 </Text>
 
                 <View style={styles.chipsRow}>
-                  {ExpenseCategoryOptions.map((c) => {
+                  {(personal
+                    ? [...ExpenseCategoryOptions].sort(
+                        (a, b) =>
+                          Number(
+                            ["fuel", "maintenance", "vehicle"].includes(a.key),
+                          ) -
+                          Number(
+                            ["fuel", "maintenance", "vehicle"].includes(b.key),
+                          ),
+                      )
+                    : ExpenseCategoryOptions
+                  ).map((c) => {
                     const selected = expenseCategory === c.key;
                     return (
                       <Pressable
