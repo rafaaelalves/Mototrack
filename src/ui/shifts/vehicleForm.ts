@@ -17,7 +17,7 @@ export function initialLog(
     liters: decimal(fuel?.litersMilli ?? null, 3),
     full: fuel?.fullUnknown ? ("unknown" as const) : (fuel?.full ?? null),
     fuelType: fuel?.fuelType ?? "",
-    barsBefore: decimal(fuel?.barsBefore ?? null, 0),
+    legacyBars: fuel?.barsBefore,
     restart: fuel?.restart ?? false,
     name: service?.name ?? "",
     interval: decimal(service?.intervalKm ?? null, 0),
@@ -40,7 +40,6 @@ export function toLog(
       throw Error("Informe litros e valor maiores que zero.");
     if (d.full === null) throw Error("Indique se completou o tanque.");
     const fuelType = d.fuelType.trim();
-    const barsBefore = units(d.barsBefore, 0, "Número de barras");
     return {
       ...common,
       kind: "fuel",
@@ -48,7 +47,7 @@ export function toLog(
       full: d.full === true,
       ...(d.full === "unknown" && { fullUnknown: true as const }),
       ...(fuelType && { fuelType }),
-      ...(barsBefore !== null && { barsBefore }),
+      ...(d.legacyBars !== undefined && { barsBefore: d.legacyBars }),
       restart: d.restart,
     };
   }

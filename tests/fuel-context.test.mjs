@@ -24,30 +24,23 @@ const uncertain = {
   fuelType: "Etanol",
 };
 
-test("edição distingue zero barras de leitura ausente e dúvida de parcial", () => {
+test("formulário omite o medidor e preserva dados legados ao editar", () => {
   const draft = initialLog("fuel", dateISO, fill(20));
-  assert.equal(draft.barsBefore, "");
+  assert.equal("barsBefore" in draft, false);
   const log = toLog(
-    {
-      ...draft,
-      full: "unknown",
-      barsBefore: "0",
-      fuelType: " Etanol ",
-    },
+    { ...draft, full: "unknown", fuelType: " Etanol " },
     "f20",
     "v",
   );
-  assert.deepEqual(log, fill(20, uncertain));
-  const edited = initialLog("fuel", dateISO, log);
+  assert.deepEqual(log, fill(20, { full: false, fullUnknown: true, fuelType: "Etanol" }));
+  const legacy = fill(20, uncertain);
+  const edited = initialLog("fuel", dateISO, legacy);
   assert.equal(edited.full, "unknown");
-  assert.equal(edited.barsBefore, "0");
-  assert.deepEqual(toLog(edited, "f20", "v"), log);
+  assert.deepEqual(toLog(edited, "f20", "v"), legacy);
   assert.deepEqual(
-    toLog({ ...edited, full: true, barsBefore: "", fuelType: "" }, "f20", "v"),
-    fill(20),
+    toLog({ ...edited, full: true, fuelType: "" }, "f20", "v"),
+    fill(20, { barsBefore: 0 }),
   );
-  for (const barsBefore of ["-1", "1,5", "abc"])
-    assert.throws(() => toLog({ ...draft, barsBefore }, "f20", "v"));
 });
 
 test("backup v7 preserva campos novos e antigos e recusa leituras incoerentes", () => {
@@ -140,7 +133,7 @@ test("texto para copiar limita paradas, exclui dados de outras motos, manutenç�
       report.indexOf("100 km") < report.indexOf("120 km"),
   );
   assert.match(report, /Etanol/);
-  assert.match(report, /0 barras/);
+  assert.doesNotMatch(report, /barra|medidor/i);
   assert.match(report, /sem confirmação/);
   assert.match(report, /reinício/);
   assert.match(report, /R\$ 25,00/);

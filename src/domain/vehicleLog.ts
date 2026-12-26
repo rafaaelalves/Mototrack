@@ -316,10 +316,6 @@ export function fuelText(logs: VehicleLog[], vehicleId: string, limit = 12) {
       x.fuelType?.replace(/\s+/g, " "),
       (x.litersMilli / 1000).toFixed(3).replace(".", ",") + " L",
       "R$ " + (x.amountCents / 100).toFixed(2).replace(".", ","),
-      x.barsBefore === undefined
-        ? null
-        : x.barsBefore +
-          (x.barsBefore === 1 ? " barra antes" : " barras antes"),
       x.full
         ? "cheio após abastecer"
         : x.fullUnknown

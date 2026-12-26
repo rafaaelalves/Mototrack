@@ -131,11 +131,6 @@ function RecordForm({
             value={d.fuelType}
             set={(fuelType) => set({ ...d, fuelType })}
           />
-          <Field
-            label="Barras antes de abastecer (opcional)"
-            value={d.barsBefore}
-            set={(barsBefore) => set({ ...d, barsBefore })}
-          />
           <Text style={s.bold}>Completou o tanque?</Text>
           <View style={s.row}>
             {([true, false, "unknown"] as const).map((full) => (
@@ -498,12 +493,6 @@ function Overview({
                     ? " · R$ " + decimal(fill.priceMilli, 3) + "/L"
                     : ""}
                 </Text>
-                {x.barsBefore !== undefined && (
-                  <Text style={s.body}>
-                    Antes de abastecer · {x.barsBefore}{" "}
-                    {x.barsBefore === 1 ? "barra" : "barras"}
-                  </Text>
-                )}
                 {fill.distanceKm !== null && (
                   <Text style={s.body}>
                     {fill.distanceKm} km desde o abastecimento anterior

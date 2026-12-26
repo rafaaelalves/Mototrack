@@ -1,6 +1,6 @@
 # Estado do Mototrack
 
-**[Fase 3 em revisão](QA_PAINEL.md)** · `feat/phase3-painel` parte do [PR #22](https://github.com/rafaaelalves/Mototrack/pull/22) em 369267c. O teste anterior confirmou um turno vinculado a uma entrada. Comparações e simulações continuam em avaliação. Esta etapa acrescenta painel configurável, categorias pessoais, detalhamento do mês e leitura dos abastecimentos. Banco e backup v7 mantidos. Preferências de exibição ficam no aparelho.
+**[Fase 3 em revisão](QA_PAINEL.md)** · `feat/phase3-painel` parte do [PR #22](https://github.com/rafaaelalves/Mototrack/pull/22) em 369267c. O teste anterior confirmou um turno vinculado a uma entrada. Comparações e simulações continuam em avaliação. Esta etapa acrescenta painel configurável, categorias pessoais, detalhamento do mês e resumo dos abastecimentos. O medidor foi retirado do formulário, histórico e texto selecionável. Leituras legadas continuam preservadas na edição e no backup. Banco e backup v7 mantidos. Preferências de exibição ficam no aparelho.
 
 Checkout descartável com Node 22 e SDK 54 passou em npm ci, expo install --check, Doctor 18/18, rotas, TypeScript, 202 testes, lint sem avisos, export Android e prebuild sem instalação. Expo e Gradle confirmaram `com.rafah_as9.mototrack.test`. Pendente testar em aparelho.
 
